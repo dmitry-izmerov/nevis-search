@@ -1,0 +1,81 @@
+plugins {
+    id 'application'
+    id 'org.openapi.generator' version '7.17.0'
+}
+
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+application {
+    mainClass = 'io.nevis.search.NevisApplication'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.12')
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.flywaydb:flyway-core'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+    implementation 'com.microsoft.onnxruntime:onnxruntime:1.32.0'
+    implementation 'ai.djl.huggingface:tokenizers:0.41.0'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def spec = file('src/main/openapi/nevis.yaml').absolutePath
+def generated = layout.buildDirectory.dir('generated/openapi')
+openApiValidate { inputSpec = spec }
+openApiGenerate {
+    generatorName = 'spring'
+    inputSpec = spec
+    outputDir = generated.get().asFile.absolutePath
+    apiPackage = 'io.nevis.generated.api'
+    modelPackage = 'io.nevis.generated.model'
+    configOptions = [
+        useSpringBoot3:'true', delegatePattern:'true', useOneOfInterfaces:'true',
+        openApiNullable:'false', documentationProvider:'none', annotationLibrary:'none',
+        hideGenerationTimestamp:'true', useTags:'true', skipDefaultInterface:'false',
+        legacyDiscriminatorBehavior:'false', useBeanValidation:'true'
+    ]
+    globalProperties = [apis:'', models:'', supportingFiles:'ApiUtil.java']
+    cleanupOutput = true
+}
+sourceSets.main.java.srcDir(generated.map { it.dir('src/main/java') })
+tasks.openApiGenerate.dependsOn tasks.openApiValidate
+tasks.compileJava.dependsOn tasks.openApiGenerate
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameters') }
+processResources { from('src/main/openapi') { into 'static' } }
+test {
+    useJUnitPlatform()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+// Exercise the running Compose app over HTTP, independently of the normal test task.
+sourceSets {
+    e2eTest {
+        resources {
+            srcDir 'benchmarks'
+            include 'corrected.txt'
+        }
+    }
+}
+configurations {
+    e2eTestImplementation.extendsFrom testImplementation
+    e2eTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+tasks.register('e2eTest', Test) {
+    group = 'verification'
+    description = 'Test the running Nevis API at http://127.0.0.1:8080 with synthetic records.'
+    testClassesDirs = sourceSets.e2eTest.output.classesDirs
+    classpath = sourceSets.e2eTest.runtimeClasspath
+    useJUnitPlatform()
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Tests exercise a live service') { true }
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}

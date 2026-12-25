@@ -1,0 +1,48 @@
+address proof	utility
+evidence of where I live	utility,electric,water,rent
+proof of residence	utility,electric,water,rent
+what shows where I reside	utility,electric,water,rent
+confirm the client's identity	passport,licence,card
+who can act on the client's behalf	poa
+income verification	salary,pay,employer,p60
+documentation of fiscal domicile	taxres
+where is the investor taxed	taxres
+who is allowed to sign for me	poa
+delegated financial authority	poa
+permission to administer an estate	probate
+which record says they tied the knot	marriage
+proof of spousal relationship	marriage
+evidence the business legally exists	incorporation
+company formation date	incorporation
+who owns the firm	share
+list the equity owners of the business	share
+source of funds from selling a house	sale
+how much did the seller receive at closing	sale
+proof that a deposit was donated	gift
+money from parents that need not be paid back	gift
+who gets this account if I die	beneficiary
+monthly cost of leasing the apartment	rent
+proof my employer withheld tax	p60
+may we disclose this customer's information	consent
+how much does the financial planner charge	fee
+annual cost for managing my portfolio	fee
+willingness to accept investment losses	risk
+what is the client's appetite for risk	risk
+cash income resulting from holding shares	dividend
+payments to an overseas supplier	transfer,swift
+what did I save for old age	pension,plan,ira
+what protects my automobile against theft	car,auto
+what assets are in the investment account	stocks,fund
+finance to purchase a home	mortgage,housing
+lunar mining permit	-
+divorce decree	-
+child custody agreement	-
+university graduation certificate	-
+birth certificate	-
+life insurance policy	-
+crypto wallet address	-
+business turnover accounts	-
+veterinary treatment history	-
+visa for Canada	-
+boat registration	-
+council tax bill	-

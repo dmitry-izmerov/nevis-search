@@ -1,0 +1,172 @@
+# Nevis Search
+
+Search client profiles and plain-text documents through one HTTP endpoint. After a successful upload, a search for **address proof** can find a **utility bill** even if those words never appear together. The API returns the original passage and how it matched.
+
+Java 25 · Spring Boot · Gradle Wrapper · PostgreSQL 17 with pgvector · ONNX Runtime · Ollama
+
+## Assumptions
+
+The assignment specifies the three API operations and gives examples of relevant matches. The following choices cover details the brief leaves open.
+
+- **Workspace and data.** The demo assumes one trusted advisor workspace with synthetic data. Anyone with API access can search all records. Authentication and per-advisor access controls are outside the demo.
+- **Document input.** Callers supply extracted plain text in the JSON `content` field. Callers handle PDF parsing or OCR if needed. We expect English text and about 1,000 tokens per document. By default, content must fit both [upload limits](#limits-and-configuration) of 2,000 tokens and 8,192 UTF-8 bytes.
+- **Search scope.** Client searches cover names, email and description. Document searches use the content. Titles and social links are metadata. A mixed result lists clients first, then ranked documents with one original passage per document. The advisor decides whether a matching document provides sufficient evidence.
+- **Freshness.** Advisors should be able to search a document as soon as the upload returns `201`. Uploads therefore wait for indexing and any required enrichment. If required inference fails, the API returns `503` without saving the document. Optional summaries run after commit and can fail independently.
+- **Workload and latency.** We expect more searches than uploads. The collection is small enough to scan every passage and return all matches in one response. The design target is an end-to-end P95 below one second for complete searches with a warm model on CPU. [Benchmarks](benchmarks/RESULTS.md) report partial responses separately. The 850 ms timeout covers only queueing and query embedding.
+- **Partial results.** If the query embedding is unavailable, advisors can still use client, literal and stored purpose matches. The API flags the response with `Search-Complete: false`, even when the result list is empty.
+- **Local operation.** Initial setup needs internet access to download dependencies and models. Both models then run locally on CPU without hosted AI services or API keys.
+
+## Run locally
+
+Use Docker with Compose v2. The first run downloads images, build dependencies and two model weights. Allow several GB of disk and memory. The reference run used Docker Desktop on Apple Silicon with about 8 GiB allocated to Docker. Use synthetic data only.
+
+```sh
+docker compose up --build -d
+docker compose ps -a
+curl -fsS http://localhost:8080/actuator/health/readiness
+```
+
+Wait for the API to be healthy. The one-time `models` and `pull` services should exit with code 0. If downloads stall, inspect `docker compose logs models pull`. Run the same command again to reuse completed downloads. The model bootstrap checks SHA-256 digests for the embedding weights and both tokenizers. The Ollama model tag is checked locally before pulling. The tested tag resolved to `65ec06548149`.
+
+The API binds to localhost. Run `docker compose down` to stop it. PostgreSQL data and models persist in named volumes. The [OpenAPI 3.1 contract](src/main/openapi/nevis.yaml) is also served at [localhost:8080/nevis.yaml](http://localhost:8080/nevis.yaml).
+
+## Try the API
+
+The following example uses curl and jq. All request bodies are JSON. The document's `content` is a string.
+
+```sh
+api=http://localhost:8080
+client=$(curl -fsS "$api/clients" -H 'Content-Type: application/json' \
+  -d '{"first_name":"John","last_name":"Doe","email":"john.doe@neviswealth.com","description":"Retirement planning","social_links":[]}')
+id=$(printf '%s' "$client" | jq -r .id)
+curl -fsS "$api/clients/$id/documents" -H 'Content-Type: application/json' \
+  -d '{"title":"June statement","content":"Utility bill"}'
+curl -iG "$api/search" --data-urlencode 'q=NevisWealth'
+curl -iG "$api/search" --data-urlencode 'q=address proof'
+curl -iG "$api/search" --data-urlencode 'q=utility bill'
+```
+
+Both POST operations return 201. Example client search, with shortened IDs for readability.
+
+```json
+[
+  {
+    "type": "client",
+    "client": {
+      "id": "c1",
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@neviswealth.com",
+      "description": "Retirement planning",
+      "social_links": []
+    }
+  }
+]
+```
+
+An example of the indirect result immediately after upload follows. A literal search for the bill returns the same source with `matched_by` set to `source`.
+
+```json
+[
+  {
+    "type": "document",
+    "id": "d1",
+    "client_id": "c1",
+    "title": "June statement",
+    "passage": 1,
+    "matched_passage": "Utility bill",
+    "matched_by": "purpose",
+    "summary_status": "pending"
+  }
+]
+```
+
+Search returns 200 with a typed array, including `[]` for no results. A single query may return both types. The response includes `Search-Complete: true` for a complete search. When embedding is busy, times out or fails, available matches still return with `Search-Complete: false` and `Search-Incomplete-Reason`. These headers also apply to empty arrays.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Missing or invalid input, blank text or a query without words |
+| 404 | Unknown client on upload |
+| 413 | Body, content, token or passage limit exceeded |
+| 503 | Upload slot busy or required indexing failed. Retry after the indicated delay. |
+
+## How it works
+
+1. **Contract first.** Gradle validates the assignment contract and generates Spring controllers, delegate interfaces and models under `build/generated/openapi` before compilation. The contract corrects the two request body keys, supplies response descriptions, and names the operations and schemas. Search keeps the original response array and types each item with `oneOf` and a required `type`. The string patterns avoid incompatible generated enum getters. Handwritten delegates validate input and call the services.
+2. **Prepare the index.** Split original text at paragraphs and headings, with overlapping 180-token windows for longer sections. Compute normalized Qwen3 Embedding 0.6B vectors locally using the final token. Two workers share a single CPU ONNX session. Compare openings with general record, request and heading descriptions. Brief labels may qualify even when the heading score is high. For a short issuer line, keep the next line as context. Select at most 12 diverse supporting openings. Qwen2.5 1.5B generates compact purposes from their headings at upload time. A valid no-purpose reply is allowed. No domain dictionary or query-to-document mapping is used.
+3. **Commit once.** Save the source, passage vectors, purposes and pending summary in a single transaction after inference. Only then publish nonempty hints to a 512-entry, 30-minute local cache keyed by client ID and exact compact input. Failed inference discards staged data. A failed database write rolls back the transaction. Existing documents stay searchable.
+4. **Read without generation.** Match clients by case-insensitive name, email or description substring. Compare normalized phrases, purpose terms and exact pgvector inner products for documents. Short records can use an average of two contextual embeddings. Inner product retains the magnitude of that average. Return the best passage per document, labelled `source`, `purpose` or `vector`. Results are sorted by score then document ID. The query embedding uses at most the first 256 tokens including instructions. Literal matching uses the whole query. Short queries with multiple significant terms can use a slightly lower similarity threshold when a source term overlaps or a single document leads by a clear margin. Two search workers accept eight more waiting requests. The embedding deadline includes time in the queue. Expired tasks are removed and overload produces an explicit partial response.
+5. **Summarize after commit.** A worker claims a pending row with an expiring lease. It preserves a document of up to 60 words and 500 Java characters as its own preview. Otherwise Qwen2.5 reads the full document and proposes salient sentences. The service uses the proposal to select an original sentence by word overlap and numeric evidence. When space permits, the last two sentences accompany the selection to retain closing conditions or corrections. An ellipsis indicates skipped context. The validator checks numbers, including ISO and English month dates and GBP notation. It publishes only source wording. For longer documents an unsupported selection fails the attempt. Truncated replies are discarded. Later searches report `summary_status` as `ready` with `summary` or `failed` after exhausted attempts. Extraction can still omit context. Always check the source before acting.
+
+Existing indexes and saved summaries are preserved on upgrade. Re-ingest into a fresh database to measure the new enrichment and summary behavior. Ranking and queue changes apply to existing indexes immediately.
+
+The single generation slot gives uploads priority between calls. An in-progress summary can delay the next upload. A stalled worker can be reclaimed after three minutes. A generation outage during normal operation leaves existing search available. In a newly provisioned Compose stack, the initial model pull must succeed before the API starts.
+
+## Limits and configuration
+
+The default limits allow up to 2,000 Qwen3 tokens without special tokens and at most 512 passages. The byte limit applies independently to the decoded UTF-8 content. The HTTP body includes the title, JSON escapes and all other fields. Inputs are never silently shortened to fit upload limits.
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| `API_PORT` | 8080 | Compose host port |
+| `DB_PASSWORD` | local-demo | Local database example only |
+| `MAX_CONTENT_BYTES` | 8192 | Decoded document content |
+| `MAX_BODY_BYTES` | 65536 | JSON request body |
+| `SEARCH_TIMEOUT_MS` | 850 | Queue and query embedding budget |
+| `SUMMARY_ATTEMPTS` | 3 | Attempts per summary |
+| `SUMMARY_POLL_MS` | 1000 | Delay between summary polls |
+| `HINT_CACHE_SIZE` | 512 | Maximum cached purposes per API instance |
+| `HINT_CACHE_TTL` | 30m | Expiry after writing a purpose |
+| `SEARCH_WORKERS` | 2 | Concurrent query embeddings |
+| `SEARCH_QUEUE_CAPACITY` | 8 | Queued query embeddings |
+| `OLLAMA_MODEL` | qwen2.5:1.5b | Model tag used by the pull job and the API |
+
+[application.yaml](src/main/resources/application.yaml) also controls upload concurrency, passage windows, ONNX threads, generation budgets, summary leases and preview limits. Keep the generation model compatible with the bundled tokenizer and chat format. Changes to indexing or embedding settings may require reindexing existing documents.
+
+Copy [.env.example](.env.example) to `.env` before the first start to override Compose settings. The application accepts `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `MODEL_DIR` and `OLLAMA_URL` independently. Supply real secrets externally. For hosted use, mount verified model files, use a persistent PostgreSQL instance with pgvector and a private Ollama endpoint, and protect the API with authentication and advisor access controls. Hosted deployment is outside this project.
+
+## Verification
+
+### End-to-end tests on port 8080
+
+With the [Compose service](#run-locally) healthy on `127.0.0.1:8080` and JDK 25 selected, run this from the project root.
+
+```sh
+./gradlew e2eTest
+```
+
+The [24-case JUnit suite](src/e2eTest/java/io/nevis/search/e2e/NevisE2ETest.java) sends HTTP requests to the running API. It uses the deployed PostgreSQL database, ONNX model, Ollama model and summary worker. It leaves the containers running. The tests exercise the deployed image, so local source changes only take effect after a rebuild.
+
+**Each successful run adds two synthetic clients and two documents.** Emails and document titles include a run-specific label starting with `e2e-`. There is no delete endpoint. Use a demo database with the default limits and models. The suite identifies its own records by the IDs returned by the API.
+
+| Operation | Checks | Maximum requests per run |
+| --- | --- | ---: |
+| `POST /clients` | Required and optional fields, Unicode, invalid input, body size and media type | 8 |
+| `POST /clients/{id}/documents` | Short and 2,000-token uploads, source preservation, unknown owner, invalid fields, UTF-8 byte and token limits | 8 |
+| `GET /search` | Client lookup, literal and indirect matches, mixed results, one hit per document, completion headers, empty results, invalid queries and summary polling | 80 |
+
+The tests search for **address proof** immediately after uploading **Utility bill**. They also check that the [long statement](benchmarks/corrected.txt) is searchable by its final passage and that the summary includes the corrected amount of 742 GBP. Summary polling is bounded and counts toward the search request limit. Allow a few minutes on CPU.
+
+See the [recorded verification](benchmarks/RESULTS.md#live-end-to-end-verification). Gradle reports failures in the terminal and writes an HTML report to `build/reports/tests/e2eTest/index.html`. This task runs on every invocation and is separate from the default `test` task.
+
+### Unit and integration tests
+
+Docker builds run the model-free tests. For development, select JDK 25 in `JAVA_HOME` and run the following from the repository root.
+
+```sh
+./gradlew clean test
+./verify.sh
+```
+
+The first command validates and regenerates the API and runs the fast tests. The second uses Docker and a POSIX shell, prepares the verified local model files and starts a disposable pgvector database. It enables the ONNX and HTTP integration tests, runs a clean Gradle build, and stops the temporary database. The integration suite uses a controlled generator to trigger failure cases. Results are in `build/reports/tests/test/index.html`.
+
+### Larger benchmarks
+
+For live inference with both models, run these scripts with Python 3 against a **disposable** running stack. They create synthetic clients and documents. Start with an empty database for retrieval measurements. Run the summary check separately or let earlier pending jobs finish first.
+
+```sh
+python3 benchmarks/replay.py http://localhost:8080
+python3 benchmarks/summary.py http://localhost:8080
+```
+
+See [measured results and limitations](benchmarks/RESULTS.md). The application targets a modest English-language corpus. It scans passages exactly, which keeps ranking reproducible but increases work linearly with corpus size. A larger deployment needs a measured candidate selection strategy, pagination and admission controls.

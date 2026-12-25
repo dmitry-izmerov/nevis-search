@@ -1,0 +1,85 @@
+spring:
+  application:
+    name: nevis-search
+  datasource:
+    url: "${DB_URL:jdbc:postgresql://localhost:5432/nevis}"
+    username: "${DB_USER:nevis}"
+    password: "${DB_PASSWORD:local-demo}"
+    hikari:
+      maximum-pool-size: 8
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-trailing-tokens: true
+      fail-on-null-for-primitives: true
+    mapper:
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: false
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+nevis:
+  model-dir: "${MODEL_DIR:models}"
+  ollama-url: "${OLLAMA_URL:http://localhost:11434}"
+  max-content-bytes: "${MAX_CONTENT_BYTES:8192}"
+  max-body-bytes: "${MAX_BODY_BYTES:65536}"
+  search-timeout-ms: "${SEARCH_TIMEOUT_MS:850}"
+  summary-attempts: "${SUMMARY_ATTEMPTS:3}"
+  summary-poll-ms: "${SUMMARY_POLL_MS:1000}"
+
+  indexing:
+    concurrent-uploads: 1
+    retry-after-seconds: 2
+    workers: 2
+    max-hints: 12
+    cache-size: "${HINT_CACHE_SIZE:512}"
+    cache-ttl: "${HINT_CACHE_TTL:30m}"
+
+  passages:
+    max-tokens: 2000
+    max-passages: 512
+    window-tokens: 180
+    overlap-tokens: 20
+    boundary-lookback: 40
+    heading-words: 12
+    heading-tokens: 32
+
+  search:
+    workers: "${SEARCH_WORKERS:2}"
+    queue-capacity: "${SEARCH_QUEUE_CAPACITY:8}"
+    timeout-ms: "${nevis.search-timeout-ms}"
+
+  summary:
+    attempts: "${nevis.summary-attempts}"
+    lease: 3m
+    retry-delay: 10s
+    preview:
+      max-words: 60
+      max-characters: 500
+
+  embedding:
+    max-tokens: 256
+    intra-op-threads: 1
+    inter-op-threads: 1
+
+  generation:
+    model: "${OLLAMA_MODEL:qwen2.5:1.5b}"
+    connect-timeout: 3s
+    read-timeout: 120s
+    keep-alive: 30m
+    threads: 2
+    context-tokens: 4096
+    context-margin: 32
+    purpose-tokens: 16
+    summary-tokens: 160
+    temperature: 0
+    seed: 42
