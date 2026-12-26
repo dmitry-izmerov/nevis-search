@@ -53,7 +53,8 @@ class ApiErrors extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(UploadService.Unavailable.class)
     ResponseEntity<ApiError> unavailable(UploadService.Unavailable exception) {
-        if (exception.getCause() == null) {
+        boolean busy = exception.getCause() == null;
+        if (busy) {
             log.warn("Upload capacity reached retryAfterSeconds={}", retryAfter);
         } else {
             log.warn("Indexing failed retryAfterSeconds={} error={}", retryAfter,
@@ -61,7 +62,7 @@ class ApiErrors extends ResponseEntityExceptionHandler {
         }
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, retryAfter)
-                .body(new ApiError("Indexing unavailable"));
+                .body(new ApiError(busy ? "Upload capacity reached" : "Indexing unavailable"));
     }
 
     @ExceptionHandler(Exception.class)

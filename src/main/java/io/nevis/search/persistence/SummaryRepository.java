@@ -7,7 +7,5 @@ public interface SummaryRepository {
 
     Optional<Job> claim();
 
-    void complete(Job job, String summary);
-
-    void fail(Job job);
+    void complete(Job job, boolean fits);
 }

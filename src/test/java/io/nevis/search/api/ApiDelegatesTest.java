@@ -11,6 +11,7 @@ import io.nevis.search.persistence.ClientRepository;
 import io.nevis.search.persistence.SearchRepository;
 import io.nevis.search.retrieval.SearchProperties;
 import io.nevis.search.retrieval.SearchService;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -47,7 +48,7 @@ class ApiDelegatesTest {
     void embeddingFailureKeepsClientAndEmptyResultsExplicitlyPartial() {
         SearchRepository store = mock(SearchRepository.class);
         when(store.clients(FIRST_NAME)).thenReturn(List.of(client()));
-        try (var service = new SearchService(store, q -> { throw new IllegalStateException(); }, new SearchProperties(2, 8, 500))) {
+        try (var service = new SearchService(store, q -> { throw new IllegalStateException(); }, new SearchProperties(2, 8, 500, 8, Duration.ofMinutes(1)))) {
             var api = new ApiDelegates(mock(ClientRepository.class), null, service);
             for (String q : List.of(FIRST_NAME, "missing")) {
                 var response = api.search(q);

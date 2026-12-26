@@ -29,8 +29,6 @@ import static io.nevis.search.TestDocuments.WRAPPED_BILL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,6 +53,7 @@ class ApiIntegrationTest {
     private static final String BILL_WITH_NAME = "Utility bill. John Doe.";
     private static final String ADDRESS_QUERY = "address proof";
     private static final String CORRECTION = "742 GBP";
+    private static final String SKIPPED = "skipped";
     private static final String FAILED_STATUS = "failed";
     private static final String COMPLETE_HEADER = "Search-Complete";
 
@@ -121,6 +120,8 @@ class ApiIntegrationTest {
         mvc.perform(post(DOCUMENTS, client).contentType(APPLICATION_JSON)
                 .content("{\"title\":\"test\",\"content\":42}")).andExpect(status().isBadRequest());
         upload(client, "  ").andExpect(status().isBadRequest());
+        upload(client, "!!!").andExpect(status().isBadRequest());
+        upload(client, "###").andExpect(status().isBadRequest());
         upload("unknown", UTILITY_BILL).andExpect(status().isNotFound());
         upload(client, " a".repeat(2001)).andExpect(status().isPayloadTooLarge());
         upload(client, " statement".repeat(950)).andExpect(status().isPayloadTooLarge());
@@ -128,9 +129,67 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void rejectsInvisibleFieldsAndNormalizesClientNames() throws Exception {
+        String space = "\u00a0";
+        mvc.perform(post(CLIENTS).contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                "first_name", space, "last_name", "Smith", "email", "test@example.org"))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(DOCUMENTS, client).contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                "title", space, "content", UTILITY_BILL)))).andExpect(status().isBadRequest());
+        upload(client, space).andExpect(status().isBadRequest());
+        var result = mvc.perform(post(CLIENTS).contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                "first_name", " Clara ", "last_name", space + "Van  Jones ", "email", "clara@example.org"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.first_name").value("Clara"))
+                .andExpect(jsonPath("$.last_name").value("Van Jones")).andReturn();
+        String id = mapper.readTree(result.getResponse().getContentAsByteArray()).get("id").asText();
+        try {
+            search(space + "Van Jones" + space + "Clara").andExpect(jsonPath("$[0].client.id").value(id));
+        } finally {
+            fixtures.deleteClient(id);
+        }
+    }
+
+    @Test
+    void validatesContentBeforeRejectingAnUploadForCapacity() throws Exception {
+        when(generator.purpose(UTILITY_BILL)).thenAnswer(call -> {
+            upload(client, "x".repeat(9000)).andExpect(status().isPayloadTooLarge());
+            upload(client, " a".repeat(2001)).andExpect(status().isPayloadTooLarge());
+            upload(client, "###").andExpect(status().isBadRequest());
+            upload(client, MONTHLY_STATEMENT).andExpect(status().isServiceUnavailable())
+                    .andExpect(header().string("Retry-After", "2"))
+                    .andExpect(jsonPath("$.message").value("Upload capacity reached"));
+            return PROOF_OF_ADDRESS;
+        });
+        upload(client, UTILITY_BILL).andExpect(status().isCreated());
+        verify(generator).purpose(UTILITY_BILL);
+        assertThat(fixtures.documentCount(client)).isOne();
+    }
+
+    @Test
+    void skipsLongPreviewAndKeepsTheCompleteDocumentSearchable() throws Exception {
+        String source = "Morgan may transfer GBP 600. Permission revoked. " + "Office note. ".repeat(35);
+        upload(client, source).andExpect(status().isCreated());
+        worker.runOnce();
+        assertThat(fixtures.status(client)).isEqualTo(SKIPPED);
+        search("Permission revoked").andExpect(jsonPath("$[0].matched_passage").value(source.strip()))
+                .andExpect(jsonPath("$[0].summary_status").value(SKIPPED))
+                .andExpect(jsonPath("$[0].summary").doesNotExist());
+    }
+
+    @Test
+    void withholdsLegacyExcerptsWithoutRewritingStoredData() throws Exception {
+        String opening = "Morgan may transfer GBP 600.";
+        upload(client, opening + " Permission revoked.").andExpect(status().isCreated());
+        fixtures.legacyPreview(client, opening);
+        search("Morgan").andExpect(jsonPath("$[0].summary_status").value(SKIPPED))
+                .andExpect(jsonPath("$[0].summary").doesNotExist());
+        assertThat(fixtures.summaries(client)).containsExactly(opening);
+    }
+
+    @Test
     void mixedResultsAndNames() throws Exception {
         upload(client, BILL_WITH_NAME).andExpect(status().isCreated());
-        for (String q : List.of("NevisWealth", DESCRIPTION, "john doe")) {
+        for (String q : List.of("NevisWealth", DESCRIPTION, "john doe", "John  Doe", "doe JOHN")) {
             search(q).andExpect(status().isOk())
                     .andExpect(header().string(COMPLETE_HEADER, Boolean.TRUE.toString()))
                     .andExpect(jsonPath("$[0].type").value("client"));
@@ -154,6 +213,14 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void cachesAValidNoPurposeReplyForTheSameClient() throws Exception {
+        when(generator.purpose(UTILITY_BILL)).thenReturn("");
+        upload(client, UTILITY_BILL).andExpect(status().isCreated());
+        upload(client, UTILITY_BILL).andExpect(status().isCreated());
+        verify(generator).purpose(UTILITY_BILL);
+    }
+
+    @Test
     void cacheIsScopedToTheClient() throws Exception {
         String other = create();
         try {
@@ -171,52 +238,42 @@ class ApiIntegrationTest {
         String text = "Statement " + " net".repeat(1950) + " final correction " + CORRECTION + ".";
         upload(client, text).andExpect(status().isCreated());
         fixtures.expireLease(client, 1);
-        when(generator.summarize(text)).thenReturn(CORRECTION);
-        new SummaryWorker(summaries, generator, mock(UploadService.class)).runOnce();
-        verify(generator).summarize(text);
-        assertThat(fixtures.summaries(client))
-                .containsExactly(CORRECTION);
+        worker.runOnce();
+        assertThat(fixtures.status(client)).isEqualTo(SKIPPED);
+        search(CORRECTION).andExpect(jsonPath("$[0].matched_passage").value(Matchers.containsString(CORRECTION)));
     }
 
     @Test
     void databaseFailureRollsBackDocument() {
         String content = "text";
-        var invalid = new IndexedPassage(content, new float[2], true, "");
+        var invalid = new IndexedPassage(content, new float[2], true, "", null);
         assertThatThrownBy(() -> documents.save(client, new CreateDocumentRequest("t", content), List.of(invalid)))
                 .isInstanceOf(DataAccessException.class);
         assertThat(fixtures.documentCount(client)).isZero();
     }
 
     @Test
-    void summariesUseFreshContentAndRecoverAfterLeaseExpiry() throws Exception {
-        String firstAmount = "21";
-        String secondAmount = "78";
-        String prefix = UTILITY_BILL + ". Amount ";
-        String a = prefix + firstAmount;
-        String b = prefix + secondAmount;
+    void shortPreviewsPreserveEveryCharacterIncludingCorrections() throws Exception {
+        String a = UTILITY_BILL + ". Amount GBP 21. Corrected to GBP 0.";
+        String b = UTILITY_BILL + ". Amount GBP 78.  ";
         upload(client, a).andExpect(status().isCreated());
         upload(client, b).andExpect(status().isCreated());
         verify(generator, times(1)).purpose(UTILITY_BILL);
-        when(generator.summarize(a)).thenThrow(new IllegalStateException()).thenReturn(firstAmount);
-        when(generator.summarize(b)).thenReturn(secondAmount);
         worker.runOnce();
         worker.runOnce();
-        fixtures.retryNow(client);
-        worker.runOnce();
-        assertThat(fixtures.summaries(client))
-                .containsExactlyInAnyOrder(firstAmount, secondAmount);
-        verify(generator, times(2)).summarize(a);
+        assertThat(fixtures.summaries(client)).containsExactlyInAnyOrder(a, b);
     }
 
     @Test
-    void permanentSummaryFailureKeepsDocumentSearchable() throws Exception {
+    void stalePreviewWorkerCannotOverwriteALaterClaim() throws Exception {
         upload(client, UTILITY_BILL).andExpect(status().isCreated());
-        when(generator.summarize(anyString())).thenThrow(new IllegalStateException());
-        worker.runOnce();
-        fixtures.retryNow(client);
-        worker.runOnce();
-        search("utility bill").andExpect(jsonPath("$[0].summary_status").value(FAILED_STATUS))
-                .andExpect(jsonPath("$[0].summary").doesNotExist()).andExpect(header().string(COMPLETE_HEADER, Boolean.TRUE.toString()));
+        var first = summaries.claim().orElseThrow();
+        fixtures.expireLease(client, first.attempt());
+        var second = summaries.claim().orElseThrow();
+        summaries.complete(first, false);
+        assertThat(fixtures.status(client)).isEqualTo("pending");
+        summaries.complete(second, true);
+        assertThat(fixtures.summaries(client)).containsExactly(UTILITY_BILL);
     }
 
     @Test
@@ -224,7 +281,6 @@ class ApiIntegrationTest {
         upload(client, UTILITY_BILL).andExpect(status().isCreated());
         fixtures.expireLease(client, 2);
         worker.runOnce();
-        verify(generator, never()).summarize(anyString());
         assertThat(fixtures.status(client))
                 .isEqualTo(FAILED_STATUS);
     }

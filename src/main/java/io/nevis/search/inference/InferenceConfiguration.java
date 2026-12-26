@@ -34,8 +34,8 @@ class InferenceConfiguration {
     }
 
     @Bean
-    OllamaGenerator generator(GenerationProperties settings, SummaryProperties preview) throws IOException {
-        return new OllamaGenerator(ollamaUrl, load(modelDir.resolve("generator.json")), settings, preview);
+    OllamaGenerator generator(GenerationProperties settings) throws IOException {
+        return new OllamaGenerator(ollamaUrl, load(modelDir.resolve("generator.json")), settings);
     }
 
     private static HuggingFaceTokenizer load(Path file) throws IOException {

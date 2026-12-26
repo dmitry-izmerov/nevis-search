@@ -57,11 +57,12 @@ nevis:
     workers: "${SEARCH_WORKERS:2}"
     queue-capacity: "${SEARCH_QUEUE_CAPACITY:8}"
     timeout-ms: "${nevis.search-timeout-ms}"
+    cache-size: "${QUERY_CACHE_SIZE:128}"
+    cache-ttl: "${QUERY_CACHE_TTL:5m}"
 
   summary:
     attempts: "${nevis.summary-attempts}"
     lease: 3m
-    retry-delay: 10s
     preview:
       max-words: 60
       max-characters: 500
@@ -80,6 +81,5 @@ nevis:
     context-tokens: 4096
     context-margin: 32
     purpose-tokens: 16
-    summary-tokens: 160
     temperature: 0
     seed: 42

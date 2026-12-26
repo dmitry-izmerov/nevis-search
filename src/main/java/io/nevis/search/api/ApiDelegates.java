@@ -20,6 +20,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.NativeWebRequest;
 
+import static io.nevis.search.text.TextTokens.WHITESPACE;
+
 @Component
 class ApiDelegates implements ClientsApiDelegate, SearchApiDelegate {
     private static final Logger log = LoggerFactory.getLogger(ApiDelegates.class);
@@ -44,8 +46,8 @@ class ApiDelegates implements ClientsApiDelegate, SearchApiDelegate {
 
     @Override
     public ResponseEntity<Client> createClient(CreateClientRequest body) {
-        required(body.getFirstName());
-        required(body.getLastName());
+        body.setFirstName(normalized(body.getFirstName()));
+        body.setLastName(normalized(body.getLastName()));
         required(body.getEmail());
         if (body.getDescription() != null) valid(body.getDescription());
         if (body.getSocialLinks() != null) body.getSocialLinks().forEach(ApiDelegates::valid);
@@ -63,16 +65,20 @@ class ApiDelegates implements ClientsApiDelegate, SearchApiDelegate {
 
     @Override
     public ResponseEntity<List<SearchResult>> search(String q) {
-        required(q);
-        var results = searches.search(q.strip());
+        var results = searches.search(normalized(q));
         var response = ResponseEntity.ok().header(SEARCH_COMPLETE, Boolean.toString(results.reason() == null));
         if (results.reason() != null) response.header(INCOMPLETE_REASON, results.reason());
         return response.body(results.hits());
     }
 
+    private static String normalized(String value) {
+        required(value);
+        return WHITESPACE.matcher(value).replaceAll(" ").strip();
+    }
+
     private static void required(String value) {
         valid(value);
-        if (value.isBlank()) throw new IllegalArgumentException();
+        if (value.isEmpty() || WHITESPACE.matcher(value).matches()) throw new IllegalArgumentException();
     }
 
     private static void valid(String value) {

@@ -25,6 +25,10 @@ final class Ranking {
     private static final double CORROBORATION_DISCOUNT = .03;
     private static final double MIN_LEADER_SCORE = .46;
     private static final double MIN_LEADER_GAP = .03;
+    private static final double MIN_PURPOSE_SIMILARITY = .65;
+    private static final double PURPOSE_MARGIN = .04;
+    private static final double STRONG_PURPOSE = .80;
+    private static final double LENGTH_DISCOUNT = .04;
     private static final double PURPOSE_FLOOR = .85;
     private static final double PURPOSE_BONUS = .02;
     private static final double DIRECT_RECORD_FLOOR = .90;
@@ -39,21 +43,29 @@ final class Ranking {
     private final String phrase;
     private final Set<String> terms;
     private final boolean shortQuery;
+    private final double longFloor;
 
     Ranking(String query) {
         var words = words(query);
         if (words.isEmpty()) throw new IllegalArgumentException();
         phrase = phrase(words);
         terms = terms(words);
-        shortQuery = words.size() <= MAX_SHORT_QUERY_WORDS
-                && !QUESTION_STOP_WORDS.contains(words.getFirst()) && !OTHER_QUESTION_WORDS.contains(words.getFirst());
+        boolean question = QUESTION_STOP_WORDS.contains(words.getFirst()) || OTHER_QUESTION_WORDS.contains(words.getFirst());
+        shortQuery = words.size() <= MAX_SHORT_QUERY_WORDS && !question;
+        // Reduce the threshold gradually for longer phrases, retaining the question threshold.
+        longFloor = question ? LONG_QUERY_FLOOR
+                : Math.max(LONG_QUERY_FLOOR, RECORD_FLOOR - LENGTH_DISCOUNT * (words.size() - MAX_SHORT_QUERY_WORDS));
     }
 
     List<Match> rank(List<SearchCandidate> rows) {
         String distinct = distinctLeader(rows);
+        var bestPurpose = rows.stream().max(Comparator.comparingDouble(SearchCandidate::purposeSimilarity));
+        double purposeThreshold = Math.min(STRONG_PURPOSE,
+                bestPurpose.map(SearchCandidate::purposeSimilarity).orElse(-1.0) - PURPOSE_MARGIN);
+        var leadingTerms = bestPurpose.map(row -> terms(words(row.hint()))).orElse(Set.of());
         Map<String, Match> best = new HashMap<>();
         for (SearchCandidate row : rows) {
-            var match = score(row, row.id().equals(distinct));
+            var match = score(row, row.id().equals(distinct), purposeThreshold, leadingTerms);
             if (match != null) best.merge(row.id(), match, (a, b) -> a.score() >= b.score() ? a : b);
         }
         log.trace("Passages ranked candidates={} matches={}", rows.size(), best.size());
@@ -72,23 +84,33 @@ final class Ranking {
         return leader.id();
     }
 
-    private Match score(SearchCandidate c, boolean distinct) {
+    private Match score(SearchCandidate c, boolean distinct, double purposeThreshold, Set<String> leadingTerms) {
         var words = words(c.source());
         String source = phrase(words);
         boolean direct = source.contains(phrase);
-        boolean related = c.record() && terms.size() >= MIN_SUPPORTING_TERMS && terms.equals(terms(words(c.hint())));
+        var purpose = terms(words(c.hint()));
+        boolean exactPurpose = c.record() && terms.size() >= MIN_SUPPORTING_TERMS && terms.equals(purpose);
+        // Keep a more specific purpose when it includes all the strongest hint's terms.
+        boolean extendsLeader = leadingTerms.size() >= MIN_SUPPORTING_TERMS && purpose.containsAll(leadingTerms);
+        boolean related = exactPurpose || (!purpose.isEmpty() && c.purposeSimilarity() >= MIN_PURPOSE_SIMILARITY
+                && (c.purposeSimilarity() >= purposeThreshold || extendsLeader));
         boolean overlap = !Collections.disjoint(terms, words);
-        if (!c.record() && words.size() <= 2 && !direct && !overlap) return null;
-        // Keep the original threshold for correspondence and generic prose.
-        boolean corroborated = c.record() ? overlap || distinct : words.size() <= 4 && overlap;
-        double floor = shortQuery ? (c.record() ? RECORD_FLOOR : PROSE_FLOOR) : LONG_QUERY_FLOOR;
-        if (shortQuery && terms.size() >= MIN_SUPPORTING_TERMS && corroborated) floor -= CORROBORATION_DISCOUNT;
+        if (!c.record() && words.size() <= 2 && !direct && !overlap && !related) return null;
+        double floor = longFloor;
+        if (shortQuery) {
+            floor = c.record() ? RECORD_FLOOR : PROSE_FLOOR;
+            boolean corroborated = c.record() ? overlap || distinct : words.size() <= MAX_SHORT_QUERY_WORDS && overlap;
+            if (terms.size() >= MIN_SUPPORTING_TERMS && corroborated) floor -= CORROBORATION_DISCOUNT;
+        }
         double score = c.similarity();
         if (!direct && !related && score < floor) return null;
-        if (related) {
+        if (exactPurpose) {
             int length = words(c.source().split("[.!?;:]", 2)[0]).size();
             score = Math.max(PURPOSE_FLOOR, score) + (c.source().chars().anyMatch(Character::isDigit) ? PURPOSE_BONUS : 0)
                     + PURPOSE_BONUS / (1 + length);
+        }
+        if (related && !exactPurpose) {
+            score = Math.max(score, c.purposeSimilarity() + PURPOSE_BONUS * Math.max(0, score));
         }
         if (direct) score = Math.max(score, c.record() ? DIRECT_RECORD_FLOOR : DIRECT_PROSE_FLOOR);
         if (source.equals(phrase)) score = 1;

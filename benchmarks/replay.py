@@ -54,6 +54,31 @@ for name, text in rows('documents.tsv'):
             print('immediate', q, hits)
             assert complete and hits[0]['id'] == key
 
+if '--review' in sys.argv:
+    # Preserve the original corpus for all 414 earlier searches, then introduce the new records.
+    totals = {}
+    for group, query, expected in rows('review-queries.tsv'):
+        if group == 'review' and group not in totals:
+            extra = json.loads((root / 'review-documents.json').read_text(encoding='utf-8'))
+            for title, text in extra.items():
+                upload(title, text)
+        hits, complete, elapsed = search(query)
+        titles = [h['title'] for h in hits if h['type'] == 'document']
+        stats = totals.setdefault(group, dict(positive=0, first=0, top3=0, negative=0, empty=0, partial=0))
+        if not complete:
+            stats['partial'] += 1
+        if expected == '-':
+            stats['negative'] += 1
+            stats['empty'] += complete and not titles
+        else:
+            labels = set(expected.split())
+            stats['positive'] += 1
+            stats['first'] += complete and bool(labels.intersection(titles[:1]))
+            stats['top3'] += complete and bool(labels.intersection(titles[:3]))
+        print(group, query, titles[:3], complete, round(elapsed, 3))
+    print(json.dumps(totals, indent=2))
+    sys.exit(0)
+
 positive = negative = found = clean = 0
 for query, labels in rows('test.tsv'):
     hits, complete, _ = search(query)

@@ -1,0 +1,20 @@
+{
+ "travel":"Passport\nSurname Oak. Given names Aster. Nationality British. Date of birth 1986-03-12. Document number ZX8832.",
+ "driver":"Driving licence\nFull name: Aster Oak. Home address: 41 Sunview Terrace. Valid until 2030-08-07.",
+ "leaflet":"Council tax bill\nGeneral tariff leaflet for empty commercial warehouses; not a residential record.",
+ "council":"Council tax bill\nProperty address: 77 Abbey Road London. Liable resident Aster Oak.",
+ "checklist":"Onboarding checklist. Please submit a passport and proof of current residential address. Documents outstanding.",
+ "datebill":"Statement Date 2025-06-01 Utility Bill\nSupply address 99 Elm Road. Aster Oak.",
+ "colonbill":"Account Summary: Utility Bill\nSupply address 88 Oak Road. Aster Oak.",
+ "rentreceipt":"Rent receipt\nTenant Elise Marsh. Payment received for 22 King Lane for June. Signed by the landlord.",
+ "bond":"Fixed income securities statement. Nominal value of government bonds held in custody GBP 35000. Coupon paid GBP 260.",
+ "executor":"Letters of administration\nThe court authorises Jo Bell to manage the estate of the late Rae Bell who died intestate.",
+ "contract":"Employment contract\nMira Kline is a permanent member of staff at Hopper Limited. Basic annual remuneration is GBP 44500.",
+ "annuity":"Annuity payment advice. The policy holder will receive GBP 470 each month for the rest of their life.",
+ "rejected":"Loan refusal notice. We cannot approve your application. Please submit your missing payslips.",
+ "tuition":"University tuition payment receipt. Student fees paid in full to Green Hill College.",
+ "policy":"Buildings insurance schedule. The insured house is covered against fire and flooding.",
+ "obituary":"Memorial service announcement. Family and friends are invited to remember Mr Bell.",
+ "forecast":"Illustration of potential pension growth. These are sample figures only. No account has been opened.",
+ "registration":"Vehicle registration certificate\nRegistered keeper Eve Rudd. Make Atlas. Registration number XY991."
+}

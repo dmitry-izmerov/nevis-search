@@ -46,6 +46,12 @@ class ApiErrorsTest {
     }
 
     @Test
+    void incompatibleAcceptHeaderReturnsNotAcceptable() throws Exception {
+        mvc.perform(get(PATH_SEARCH).param("q", "statement").accept(MediaType.TEXT_PLAIN))
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
     void unsupportedContentTypePreservesAcceptedMediaTypes() throws Exception {
         mvc.perform(post(PATH_CREATE_CLIENT).contentType(MediaType.TEXT_PLAIN).content("text"))
                 .andExpect(status().isUnsupportedMediaType())

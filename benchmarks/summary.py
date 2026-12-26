@@ -1,4 +1,4 @@
-"""Verify summary delivery with a correction at the end of a 2,000-token string."""
+"""Verify safe previews with a correction at the end of a 2,000-token string."""
 import json
 from pathlib import Path
 import sys
@@ -18,7 +18,7 @@ def post(path, **body):
 client = post('/clients', first_name='Jo', last_name='Li', email='jo@example.org')
 path = '/clients/' + client['id'] + '/documents'
 text = Path(__file__).with_name('corrected.txt').read_text(encoding='utf-8')
-for source, query, expected in [(text, 'FinalCorrection', '742'), ('Utility bill', 'address%20proof', 'Utility bill')]:
+for source, query, expected in [(text, 'FinalCorrection', None), ('Utility bill', 'address%20proof', 'Utility bill')]:
     start = time.monotonic()
     document = post(path, title='Statement', content=source)
     uploaded = time.monotonic()
@@ -30,7 +30,11 @@ for source, query, expected in [(text, 'FinalCorrection', '742'), ('Utility bill
             hit = next(h for h in json.load(r) if h.get('id') == document['id'])
         if hit['summary_status'] != 'pending':
             print('summary seconds', time.monotonic() - uploaded, hit)
-            assert hit['summary_status'] == 'ready' and expected in hit['summary']
+            if expected is None:
+                assert hit['summary_status'] == 'skipped' and 'summary' not in hit
+                assert '742 GBP' in hit['matched_passage']
+            else:
+                assert hit['summary_status'] == 'ready' and hit['summary'] == expected
             break
         assert time.monotonic() - uploaded < 420
         time.sleep(2)

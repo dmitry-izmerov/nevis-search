@@ -1,5 +1,57 @@
 # Nevis Search · Local verification
 
+## Review build
+
+Java 25 and Docker Compose on Apple Silicon, CPU only, with 11 logical CPUs and about 7.7 GiB available to Docker. The embedding model remained Qwen3 Embedding 0.6B and the purpose generator remained Qwen2.5 1.5B. Each comparison used fresh PostgreSQL data in the same Compose project on port 8080.
+
+### Retrieval
+
+The [459 cases](review-queries.tsv) use the [first 60 documents](documents.tsv) for 414 searches. The final 45 searches follow ingestion of [18 more documents](review-documents.json). A positive succeeds if at least one labelled document is in the first three. A negative requires no document hits. Literal cases require the intended document first. Partial responses count as failures.
+
+| Check | Published `927cd25` | Review build |
+| --- | ---: | ---: |
+| Positive, first result correct | 216/292 | 222/292 |
+| Positive, top three correct | 236/292 | 239/292 |
+| Correctly empty | 89/107 | 92/107 |
+| Literal, first result correct | 60/60 | 60/60 |
+| Complete responses | 459/459 | 459/459 |
+
+The final Docker image reproduced 171/212, 40/50 and 28/30 positive top-three results across the primary, additional and review groups. Negative results were 52/62, 29/30 and 11/15. The search for “proof of ID” returned a passport copy, the multiline passport and a driving licence. “Address proof” found a freshly uploaded utility bill immediately. “Lunar mining exploration permit application” returned no documents.
+
+These cases informed tuning. Labels for broad queries are incomplete and a top-three hit can coexist with irrelevant results. For example, an authority document appeared for a revocation form, and a mortgage agreement appeared for an approval letter. A separate [24-case check](review-holdout.tsv) written after ranking was frozen returned 13/16 expected documents first and 6/8 correct empty results on the expanded corpus with E2E records. Misses included “government issued identification” and “who is named as keeper”. A blank-line council tax bill and a commercial tariff leaflet were both searchable literally. Neither appeared for “address proof”. A late utility bill following a long preamble matched by purpose on passage three.
+
+### Latency and completion
+
+In the comparison runs, the API ran from checked Gradle distributions in the project Compose service with the query cache disabled. Latencies are nearest-rank P95 measured from the client. The paired checks used two simultaneous requests per round. Counts during upload depend on upload duration.
+
+| Check | Published `927cd25` | Review build |
+| --- | ---: | ---: |
+| 459 serial searches | 214 ms | 234 ms |
+| Paired searches during one 2,000-token upload | 36/36 complete, 200 ms | 36/36 complete, 213 ms |
+| All paired checks before, during and after upload | 84/84 complete | 84/84 complete |
+| Upload P95, 77 documents after the first | 1.18 s | 1.42 s |
+| 2,000-token upload, one trial | 3.29 s | 3.60 s |
+
+The final Docker image also passed 24/24 new paired requests and 24/24 immediate repeats with the default cache. Their respective P95 values were 464 ms and 28 ms. During another upload all 24 paired requests completed, with P95 of 264 ms for 12 new requests and 24 ms for 12 cached ones. Cache hits reuse only the vector. All searches read the current database.
+
+Extra purpose embeddings and coverage add indexing work. No uncached speedup was observed here. The other laptop's high partial rate was not reproduced on this host. These small runs do not establish a production latency guarantee.
+
+### Verification and replay
+
+The clean suite passed 40 tests, including 15 PostgreSQL integration tests. The project Dockerfile built successfully and the 25 HTTP E2E cases passed. The served contract, compiled classes, configuration and migrations were checked against the tested build. The revocation example returned `skipped` with no preview. Short documents were returned verbatim. Existing excerpts differing from the source are withheld.
+
+To repeat the 459 retrieval cases, start with an empty disposable database and run the following command. Each run creates a client and 78 documents. For a separate holdout run, execute the E2E suite once after the replay and use the query and expected document title columns in the holdout file. A dash denotes an expected empty result.
+
+```sh
+python3 benchmarks/replay.py http://localhost:8080 --review
+```
+
+---
+
+## Historical experiments before review
+
+The remaining sections describe earlier builds, including the retired long-document summary generator. Use the review results above for current behavior.
+
 The revised service uses the same Qwen3 Embedding 0.6B ONNX model and Qwen2.5 1.5B generator. A clean Java 25 build passed 28 tests including live ONNX, HTTP and PostgreSQL integration. The integration suite uses a controlled generator. Separate CPU-only Docker runs exercised the real Ollama model.
 
 ## Search quality

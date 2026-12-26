@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.nevis.search.inference.Embeddings;
 import io.nevis.search.inference.Generator;
+import io.nevis.search.inference.QueryPrompt;
 import io.nevis.search.persistence.IndexedPassage;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -11,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -56,15 +58,15 @@ class Indexer implements AutoCloseable {
         };
     }
 
-    Index prepare(String client, String content) {
-        var parts = splitter.split(content);
+    Index prepare(String client, List<PassageSplitter.Part> parts) {
         Map<String, float[]> vectors = new HashMap<>();
         embed(parts.stream().map(PassageSplitter.Part::text).map(Indexer::modelText).toList(), vectors);
         Map<String, float[]> candidates = new LinkedHashMap<>();
         Map<String, String> titles = new HashMap<>();
         for (var part : parts) {
             var vector = vectors.get(modelText(part.text()));
-            if (!part.opening() || !isRecord(part.text(), vector)) continue;
+            // The classifier can confuse a standalone document name with a generic heading.
+            if (!part.opening() || (!isRecord(part.text(), vector) && !PassageSplitter.shortLabel(part.text()))) continue;
             String title = splitter.heading(part.text());
             if (title.isBlank()) continue;
             candidates.putIfAbsent(title, vector);
@@ -79,7 +81,7 @@ class Indexer implements AutoCloseable {
             String hint = cache.getIfPresent(key);
             if (hint == null) {
                 hint = generator.purpose(title);
-                if (!hint.isEmpty()) staged.put(key, hint);
+                staged.put(key, hint);
             } else {
                 cacheHits++;
             }
@@ -88,9 +90,11 @@ class Indexer implements AutoCloseable {
 
         Map<String, String> augmented = new HashMap<>();
         List<String> extra = new ArrayList<>();
+        hints.values().stream().filter(hint -> !hint.isBlank()).map(Indexer::purposeInput).forEach(extra::add);
         titles.forEach((source, title) -> {
             String hint = hints.get(title);
-            if (hint != null && WHITESPACE.split(source).length <= MAX_AUGMENTED_WORDS) {
+            if (hint != null && isRecord(source, vectors.get(modelText(source)))
+                    && WHITESPACE.split(source).length <= MAX_AUGMENTED_WORDS) {
                 String label = modelText(source);
                 String text = hint.isEmpty() ? label : label + " Purpose: " + hint;
                 augmented.put(source, text);
@@ -107,11 +111,16 @@ class Indexer implements AutoCloseable {
             String hint = part.opening() ? hints.getOrDefault(titles.get(text), "") : "";
             var vector = part.opening() && augmented.containsKey(text)
                     ? average(vectors.get(augmented.get(text)), vectors.get(CONTEXT + modelText(text))) : original;
-            result.add(new IndexedPassage(text, vector, isRecord(text, original), hint));
+            float[] purpose = hint.isBlank() ? null : vectors.get(purposeInput(hint));
+            result.add(new IndexedPassage(text, vector, isRecord(text, original), hint, purpose));
         }
         log.debug("Index prepared passages={} vectors={} cacheHits={} modelCalls={}",
                 result.size(), vectors.size(), cacheHits, hints.size() - cacheHits);
         return new Index(result, staged);
+    }
+
+    private static String purposeInput(String hint) {
+        return QueryPrompt.format(hint.toLowerCase(Locale.ROOT).replaceFirst("[.!?]+$", ""));
     }
 
     void publish(Index index) { cache.putAll(index.staged()); }

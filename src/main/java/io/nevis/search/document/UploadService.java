@@ -17,12 +17,13 @@ public class UploadService {
     private final ClientRepository clients;
     private final DocumentRepository documents;
     private final Indexer indexer;
+    private final PassageSplitter splitter;
     private final Semaphore slots;
-    private final int capacity;
 
-    UploadService(ClientRepository clients, DocumentRepository documents, Indexer indexer, IndexingProperties settings) {
-        this.capacity = settings.concurrentUploads();
-        this.slots = new Semaphore(capacity);
+    UploadService(ClientRepository clients, DocumentRepository documents, Indexer indexer,
+                  PassageSplitter splitter, IndexingProperties settings) {
+        this.splitter = splitter;
+        this.slots = new Semaphore(settings.concurrentUploads());
         this.clients = clients;
         this.documents = documents;
         this.indexer = indexer;
@@ -31,13 +32,12 @@ public class UploadService {
     public Document upload(String client, CreateDocumentRequest request) {
         long started = System.nanoTime();
         if (!clients.exists(client)) throw new UnknownClient();
+        var parts = splitter.split(request.getContent());
         if (!slots.tryAcquire()) throw new Unavailable();
         try {
             Indexer.Index index;
             try {
-                index = indexer.prepare(client, request.getContent());
-            } catch (ContentTooLargeException | IllegalArgumentException e) {
-                throw e;
+                index = indexer.prepare(client, parts);
             } catch (RuntimeException e) {
                 throw new Unavailable(e);
             }
@@ -50,8 +50,6 @@ public class UploadService {
             slots.release();
         }
     }
-
-    boolean busy() { return slots.availablePermits() < capacity; }
 
     public static class UnknownClient extends RuntimeException {}
     public static class Unavailable extends RuntimeException {

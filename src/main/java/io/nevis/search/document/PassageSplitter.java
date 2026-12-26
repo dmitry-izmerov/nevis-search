@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import static io.nevis.search.text.TextTokens.WHITESPACE;
+import static io.nevis.search.text.TextTokens.hasWord;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Component
@@ -44,6 +45,7 @@ class PassageSplitter {
         if (tokens > settings.maxTokens()) {
             throw new ContentTooLargeException(LIMIT_MESSAGE.formatted(settings.maxTokens(), "content tokens"));
         }
+        if (!hasWord(text)) throw new IllegalArgumentException();
         List<Part> parts = new ArrayList<>();
         // A short label wrapped one word per line should keep a single source span.
         if (!text.isBlank() && text.indexOf('\n') >= 0 && shortLabel(text.strip())
@@ -51,13 +53,21 @@ class PassageSplitter {
             windows(text.strip(), parts);
             return parts;
         }
-        for (String raw : BLOCK.split(text)) {
+        for (String raw : blocks(text)) {
             String block = raw.strip();
+            if (block.indexOf('\n') >= 0 && count(block) > settings.windowTokens()) {
+                block = splitLongPreamble(block, parts);
+            }
             int start = 0;
-            if (block.indexOf('\n') >= 0 || count(block) > settings.windowTokens()) {
+            int firstLineBreak = block.indexOf('\n');
+            if (firstLineBreak >= 0 || count(block) > settings.windowTokens()) {
                 var labels = LABEL.matcher(block);
                 while (labels.find()) {
                     int next = labels.start(1);
+                    // Keep a short title with the first field immediately below it.
+                    if (firstLineBreak >= 0 && next > firstLineBreak
+                            && block.substring(firstLineBreak, next).isBlank()
+                            && isHeading(block.substring(0, firstLineBreak).strip())) continue;
                     if (next > 0 && (labels.group().indexOf('\n') >= 0 || next - start >= MIN_INLINE_LABEL_OFFSET)) {
                         windows(block.substring(start, next).strip(), parts);
                         start = next;
@@ -68,6 +78,51 @@ class PassageSplitter {
         }
         if (parts.isEmpty()) throw new IllegalArgumentException();
         return parts;
+    }
+
+    // A title separated by whitespace still needs its first paragraph for classification.
+    private static List<String> blocks(String text) {
+        List<String> blocks = new ArrayList<>();
+        var boundary = BLOCK.matcher(text);
+        int start = 0;
+        while (boundary.find()) {
+            String block = text.substring(start, boundary.start()).strip();
+            if (block.isEmpty()) {
+                start = boundary.end();
+                continue;
+            }
+            if (!block.contains("\n") && isHeading(block) && boundary.end() < text.length()
+                    && text.charAt(boundary.end()) != '#') {
+                var next = LABEL.matcher(text).region(boundary.end(), text.length());
+                if (!next.lookingAt() || !next.group(1).endsWith(".")) continue;
+            }
+            blocks.add(block);
+            start = boundary.end();
+        }
+        blocks.add(text.substring(start));
+        return blocks;
+    }
+
+    // A heading after a long preamble starts a fresh opening, eligible for purpose inference.
+    private String splitLongPreamble(String block, List<Part> parts) {
+        int start = 0;
+        int offset = 0;
+        for (String line : block.split("\n")) {
+            int next = offset + line.length() + 1;
+            String candidate = line.strip();
+            if (offset > start && next < block.length() && isHeading(candidate)
+                    && Character.isUpperCase(candidate.codePointAt(0))
+                    && count(block.substring(start, offset)) >= settings.windowTokens()) {
+                windows(block.substring(start, offset).strip(), parts);
+                start = offset;
+            }
+            offset = next;
+        }
+        return block.substring(start);
+    }
+
+    private static boolean isHeading(String line) {
+        return !line.isEmpty() && shortLabel(line) && ".!?".indexOf(line.charAt(line.length() - 1)) < 0;
     }
 
     static boolean shortLabel(String text) {
@@ -107,14 +162,19 @@ class PassageSplitter {
 
     String heading(String text) {
         String clean = text.replaceFirst("^[# ]+", "");
-        String first = clean.split("[\\n:;.!?]|\\s+[—–-]\\s+", 2)[0].strip();
-        // A short first line can be the issuer. Retain the following label as context.
+        // A colon or date can be part of the title. Limit the prompt by words and tokens.
+        String first = clean.split("[\\n;.!?]|\\s+[—–-]\\s+", 2)[0].strip();
+        String heading = firstWords(first.isEmpty() ? clean : first);
+        // A numeric field in prose often starts the account or address detail.
+        if (!clean.contains("\n")) heading = heading.replaceFirst("\\s+\\d[\\d,./-]*\\b.*$", "");
         int lineBreak = clean.indexOf('\n');
         if (lineBreak >= 0 && lineBreak <= first.length() + 1 && shortLabel(first)) {
-            first = String.join(" ", clean.lines().filter(line -> !line.isBlank()).limit(2).map(String::strip).toList());
+            String context = clean.lines().skip(1).map(String::strip).filter(line -> !line.isEmpty())
+                    .findFirst().orElse("");
+            // Only keep the label before a field value on the following line.
+            String label = context.replaceFirst("(?:[:;]|\\b\\d).*", "").strip();
+            if (!label.isEmpty()) heading = firstWords(first + " " + label);
         }
-        String heading = firstWords(first.isEmpty() ? clean : first);
-        heading = heading.replaceFirst("\\s+\\d[\\d,./-]*\\b.*$", "");
         if (!heading.contains(" ") && WHITESPACE.matcher(text.strip()).find()) heading = firstWords(text);
         var spans = tokenizer.encode(heading, false, false).getCharTokenSpans();
         if (spans.length <= settings.headingTokens()) return heading;

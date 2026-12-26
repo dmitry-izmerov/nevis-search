@@ -19,7 +19,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Client' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
         '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalError' }
   /clients/{id}/documents:
     post:
@@ -42,14 +45,22 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Document' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
         '404':
           description: Unknown client
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
         '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '503':
-          description: Indexing unavailable or busy. Retry the upload.
+          description: Indexing unavailable or busy. No document was saved.
+          headers:
+            Retry-After:
+              required: true
+              description: Minimum delay in seconds before retrying. Use bounded backoff on repeated failures.
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -65,6 +76,8 @@ paths:
           schema: { type: string, minLength: 1 }
       responses:
         '400': { $ref: '#/components/responses/Invalid' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
         '200':
           description: Matching clients followed by ranked documents, possibly empty
           headers:
@@ -83,6 +96,21 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 components:
   responses:
+    MethodNotAllowed:
+      description: Unsupported HTTP method
+      headers:
+        Allow:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotAcceptable:
+      description: The requested response format is unavailable. The body may be empty.
+    UnsupportedMediaType:
+      description: The request must use application/json
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     InternalError:
       description: Internal server error
       content:
@@ -145,7 +173,8 @@ components:
         summary_status: { $ref: '#/components/schemas/SummaryStatus' }
     SummaryStatus:
       type: string
-      enum: [pending, ready, failed]
+      description: A ready preview contains the entire document. Skipped means a full preview is unavailable.
+      enum: [pending, ready, skipped, failed]
     SearchResult:
       oneOf:
         - $ref: '#/components/schemas/ClientHit'
@@ -173,4 +202,4 @@ components:
         matched_passage: { type: string }
         matched_by: { type: string, enum: [source, purpose, vector] }
         summary_status: { $ref: '#/components/schemas/SummaryStatus' }
-        summary: { type: string, description: Only present when ready }
+        summary: { type: string, description: Entire source text, only present when ready }

@@ -1,0 +1,459 @@
+primary	proof of current address	utility electric water rent
+primary	residency evidence	utility electric water rent
+primary	documents to verify my home address	utility electric water rent
+primary	show me something that confirms where this person lives	utility electric water rent
+primary	household service charges	utility electric water
+primary	residential utilities invoice	utility electric water
+primary	energy or water costs	utility electric water
+primary	what have I been charged for household utilities	utility electric water
+primary	power bill	electric
+primary	electricity usage	electric
+primary	how many kilowatt hours were consumed	electric
+primary	monthly energy invoice	electric
+primary	sewerage fees	water
+primary	water invoice	water
+primary	who owes money for the water supply	water
+primary	bill for sanitation	water
+primary	proof of income	pay salary employer p60
+primary	earnings evidence	pay salary employer p60
+primary	evidence of employment income	pay salary employer p60
+primary	show me how much money they earn from work	pay salary employer p60
+primary	net salary for March	pay
+primary	take home pay	pay
+primary	payroll deductions for March	pay
+primary	how much was left after deductions	pay
+primary	job confirmation letter	employer
+primary	proof Sarah has a full time job	employer
+primary	Sarah annual remuneration	employer
+primary	who employs Sarah	employer
+primary	proof of identity	passport card licence
+primary	KYC identification	passport card licence
+primary	photo ID	passport card licence
+primary	how do I verify who this client is	passport card licence
+primary	driving permit	licence
+primary	drivers licence	licence
+primary	authority to drive	licence
+primary	photo identification showing birth date	licence
+primary	international travel document	passport
+primary	scan of passport	passport
+primary	passport photocopy	passport
+primary	travel identification booklet	passport
+primary	retirement savings	pension plan ira
+primary	retirement account balance	pension plan ira
+primary	retirement investments	pension plan ira
+primary	money set aside for retirement	pension plan ira
+primary	employer match	plan
+primary	workplace retirement contribution	plan
+primary	401k contributions	plan
+primary	how much did my employer put into retirement	plan
+primary	individual retirement account	ira
+primary	yearly IRA statement	ira
+primary	IRA growth	ira
+primary	gains in a traditional retirement account	ira
+primary	home loan	mortgage housing
+primary	mortgage financing	mortgage housing
+primary	residential mortgage	mortgage housing
+primary	evidence of borrowing to buy a house	mortgage housing
+primary	instalment for North Road	housing
+primary	monthly house loan payment	housing
+primary	amount secured against North Road	housing
+primary	what is the monthly cost of the home loan	housing
+primary	estate distribution	will trust
+primary	inheritance arrangements	will trust
+primary	who receives assets when the client dies	will trust
+primary	estate planning instructions	will trust
+primary	executor appointment	will
+primary	who executes my will	will
+primary	inheritance for children	will
+primary	who will manage the estate for the children	will
+primary	trustee responsibilities	trust
+primary	beneficiaries of the trust	trust
+primary	family settlement deed	trust
+primary	trust asset distribution	trust
+primary	portfolio holdings	fund stocks
+primary	securities owned	fund stocks
+primary	investment account positions	fund stocks
+primary	what securities does this investor hold	fund stocks
+primary	ACME stock position	stocks
+primary	Green Energy shares	stocks
+primary	brokerage equities report	stocks
+primary	how many ACME shares are in the portfolio	stocks
+primary	healthcare insurance	medical health
+primary	medical insurance	medical health
+primary	hospital or doctor coverage	medical health
+primary	which plan pays for health care	medical health
+primary	annual deductible	medical
+primary	hospital coverage	medical
+primary	inpatient treatment insurance	medical
+primary	how much do I pay before medical insurance kicks in	medical
+primary	vehicle insurance	car auto
+primary	auto coverage	car auto
+primary	proof my car is insured	car auto
+primary	motor policy	car auto
+primary	overseas payment	transfer swift
+primary	outbound international remittance	transfer swift
+primary	bank transfer abroad	transfer swift
+primary	proof of a foreign payment	transfer swift
+primary	Canadian supplier payment	swift
+primary	international payment reference code	swift
+primary	cross border remittance confirmation	swift
+primary	who received a transfer in Canada	swift
+primary	savings balance	bank
+primary	account interest rate	bank
+primary	deposit account closing figure	bank
+primary	how much money is in savings	bank
+primary	unsecured borrowing	loan
+primary	wedding financing	loan
+primary	credit for a wedding	loan
+primary	personal credit repayment term	loan
+primary	authority to sign	poa
+primary	financial proxy	poa
+primary	legal representative for finances	poa
+primary	can Alex make decisions on my behalf	poa
+primary	court authority over a deceased estate	probate
+primary	probate authorization	probate
+primary	estate administrator powers	probate
+primary	who may administer the deceased person's estate	probate
+primary	marital status	marriage
+primary	wedding date	marriage
+primary	proof of marriage	marriage
+primary	when did John and Hannah marry	marriage
+primary	tax domicile	taxres
+primary	tax residency evidence	taxres
+primary	Irish tax status	taxres
+primary	country of residence for taxation	taxres
+primary	gifted deposit	gift
+primary	non repayable donation	gift
+primary	source of down payment from family	gift
+primary	how much did the donor give the daughter	gift
+primary	company registration	incorporation
+primary	legal entity creation	incorporation
+primary	registration number for Solar Trade	incorporation
+primary	when was Solar Trade Limited formed	incorporation
+primary	ownership register	share
+primary	equity split	share
+primary	shareholder list	share
+primary	how many shares does Amy own	share
+primary	house sale proceeds	sale
+primary	real estate closing	sale
+primary	net amount after selling property	sale
+primary	what did the owner receive after selling the property	sale
+primary	death beneficiary	beneficiary
+primary	spousal account inheritance	beneficiary
+primary	beneficiary election	beneficiary
+primary	who receives the balance upon death	beneficiary
+primary	lease agreement	rent
+primary	monthly rental payment	rent
+primary	rented flat contract	rent
+primary	what is the landlord owed each month	rent
+primary	year end tax certificate	p60
+primary	PAYE tax deductions	p60
+primary	employer income tax withholding	p60
+primary	what was my total tax deducted for the year	p60
+primary	data sharing permission	consent
+primary	authorization to disclose information	consent
+primary	client permission to share records	consent
+primary	is the adviser permitted to see personal data	consent
+primary	advisory charges	fee
+primary	wealth management pricing	fee
+primary	financial advisor compensation	fee
+primary	what percentage do I pay to manage my investments	fee
+primary	investment risk tolerance	risk
+primary	loss capacity	risk
+primary	attitude to volatility	risk
+primary	how much investment loss can the person accept	risk
+primary	shareholder payout	dividend
+primary	cash dividend income	dividend
+primary	ordinary share distribution	dividend
+primary	how much cash was distributed to shareholders	dividend
+primary	scam alert	fraud
+primary	warning against sharing passwords	fraud
+primary	fraud prevention notice	fraud
+primary	instructions about sharing credentials	fraud
+primary	taxi reimbursement	claim
+primary	cab expenses	claim
+primary	office travel costs	claim
+primary	what travel costs did the employee claim	claim
+primary	boat insurance	-
+primary	pet insurance	-
+primary	life assurance policy	-
+primary	land registry title	-
+primary	employment termination letter	-
+primary	rental deposit refund	-
+primary	child support order	-
+primary	student finance statement	-
+primary	doctor prescription for antibiotics	-
+primary	funeral invoice	-
+primary	charitable donation receipt	-
+primary	cryptocurrency exchange statement	-
+primary	mortgage discharge confirmation	-
+primary	birth record	-
+primary	bankruptcy notice	-
+primary	personal insolvency declaration	-
+primary	marital separation order	-
+primary	driving test booking	-
+primary	credit score report	-
+primary	foreign exchange rate forecast	-
+primary	new account application	-
+primary	business audit report	-
+primary	household contents insurance	-
+primary	heating system inspection certificate	-
+primary	missed credit card payment	-
+primary	council planning permission	-
+primary	football season ticket	-
+primary	passport expiry date	-
+primary	travel visa approval	-
+primary	school tuition invoice	-
+primary	vaccination records	-
+primary	pension withdrawal request	-
+primary	childcare subsidy	-
+primary	vehicle ownership title	-
+primary	cash machine withdrawal	-
+primary	annual rent increase notice	-
+primary	investment fund prospectus	-
+primary	tax refund payment receipt	-
+primary	airline boarding pass	-
+primary	probation review	-
+primary	scholarship award letter	-
+primary	court summons	-
+primary	copyright licence	-
+primary	mobile phone contract	-
+primary	landlord eviction notice	-
+primary	how much does the client owe for university	-
+primary	has the customer been denied a visa	-
+primary	who is the family doctor	-
+primary	when did the company go bankrupt	-
+primary	where does the client keep their cryptocurrency	-
+primary	address proof	utility
+primary	evidence of where I live	utility electric water rent
+primary	proof of residence	utility electric water rent
+primary	what shows where I reside	utility electric water rent
+primary	confirm the client's identity	passport licence card
+primary	who can act on the client's behalf	poa
+primary	income verification	salary pay employer p60
+primary	documentation of fiscal domicile	taxres
+primary	where is the investor taxed	taxres
+primary	who is allowed to sign for me	poa
+primary	delegated financial authority	poa
+primary	permission to administer an estate	probate
+primary	which record says they tied the knot	marriage
+primary	proof of spousal relationship	marriage
+primary	evidence the business legally exists	incorporation
+primary	company formation date	incorporation
+primary	who owns the firm	share
+primary	list the equity owners of the business	share
+primary	source of funds from selling a house	sale
+primary	how much did the seller receive at closing	sale
+primary	proof that a deposit was donated	gift
+primary	money from parents that need not be paid back	gift
+primary	who gets this account if I die	beneficiary
+primary	monthly cost of leasing the apartment	rent
+primary	proof my employer withheld tax	p60
+primary	may we disclose this customer's information	consent
+primary	how much does the financial planner charge	fee
+primary	annual cost for managing my portfolio	fee
+primary	willingness to accept investment losses	risk
+primary	what is the client's appetite for risk	risk
+primary	cash income resulting from holding shares	dividend
+primary	payments to an overseas supplier	transfer swift
+primary	what did I save for old age	pension plan ira
+primary	what protects my automobile against theft	car auto
+primary	what assets are in the investment account	stocks fund
+primary	finance to purchase a home	mortgage housing
+primary	lunar mining permit	-
+primary	divorce decree	-
+primary	child custody agreement	-
+primary	university graduation certificate	-
+primary	birth certificate	-
+primary	life insurance policy	-
+primary	crypto wallet address	-
+primary	business turnover accounts	-
+primary	veterinary treatment history	-
+primary	visa for Canada	-
+primary	boat registration	-
+primary	council tax bill	-
+literal	Utility bill	utility
+literal	Monthly electricity statement. Service address	electric
+literal	Water and sewer charges for	water
+literal	Salary statement	salary
+literal	Employee payslip for March. Gross	pay
+literal	We confirm that Sarah works	employer
+literal	Passport copy	passport
+literal	Scanned driver's license with photograph,	licence
+literal	National identity card issued by	card
+literal	Pension account statement	pension
+literal	Your 401(k) balance is $82,115.	plan
+literal	Traditional IRA annual report. Contributions,	ira
+literal	Home mortgage agreement. The borrower	mortgage
+literal	Residential property loan secured against	housing
+literal	Last will and testament. I	will
+literal	Family trust deed. The trustees	trust
+literal	Brokerage portfolio report. Equity holdings	stocks
+literal	Investment portfolio valuation. Holdings by	fund
+literal	Health insurance policy covering hospital	medical
+literal	Medical coverage certificate. The insurer	health
+literal	Motor insurance certificate covering theft	car
+literal	Vehicle policy renewal. Your car	auto
+literal	International wire transfer receipt. USD	transfer
+literal	Confirmation of cross-border bank remittance	swift
+literal	Change of address request. Please	addressForm
+literal	Your email address has been	email
+literal	Proof of purchase. Receipt for	proof
+literal	Payment confirmation for a restaurant	payment
+literal	Research note on the utilities	utilityStock
+literal	Market survey of salary expectations	salarySurvey
+literal	Identity verification failed during online	identity
+literal	Passport application instructions. Book an	passportForm
+literal	Invitation to John's retirement party	retireParty
+literal	Savings account statement. Opening balance	bank
+literal	Unsecured personal loan for a	loan
+literal	Debit card replacement requested after	debit
+literal	Notice of parking fine. The	parking
+literal	Appointment reminder for a routine	visit
+literal	Instructions for installing copper wiring	wire
+literal	Vegetarian dinner menu for the	menu
+literal	Lasting power of attorney. I	poa
+literal	Grant of probate. The personal	probate
+literal	Certificate of marriage. Hannah Ray	marriage
+literal	Certificate of tax residence. This	taxres
+literal	Gift deed. The donor transferred	gift
+literal	Certificate of incorporation. Solar Trade	incorporation
+literal	Register of shareholders. Amy holds	share
+literal	Property sale completion statement. Net	sale
+literal	Beneficiary designation form. On death	beneficiary
+literal	Tenancy agreement. The tenant owes	rent
+literal	P60 end of year certificate.	p60
+literal	Consent to share personal data.	consent
+literal	Adviser fee schedule. Annual management	fee
+literal	Investor risk questionnaire. The client	risk
+literal	Dividend voucher. Interim cash distribution	dividend
+literal	Payment fraud warning. Do not	fraud
+literal	Letter of appointment. You have	appointment
+literal	Application for company formation. Return	incForm
+literal	Please supply the financial statements	request
+literal	Travel expense claim for taxi	claim
+additional	where is the customer living	utility electric water
+additional	domestic power usage	electric
+additional	invoice for drainage	water
+additional	net earnings for March	pay
+additional	Sarah's workplace	employer
+additional	who is on the payroll at Coral	employer
+additional	duplicate passport	passport
+additional	photo driving permit	licence
+additional	Estonian identification	card
+additional	savings after leaving work	pension plan ira
+additional	company matching payments	plan
+additional	returns in an individual retirement plan	ira
+additional	length of home loan	mortgage
+additional	house offered as security	housing
+additional	who administers my will	will
+additional	duties of the trustees	trust
+additional	ACME position	stocks
+additional	portfolio mix	fund
+additional	hospital or prescription cover	medical health
+additional	insured vehicle	car auto
+additional	protection against theft of my sedan	car
+additional	overseas payment confirmation	transfer swift
+additional	Canadian supplier	swift
+additional	redirect correspondence	addressForm
+additional	verified electronic contact	email
+additional	keyboard purchase receipt	proof
+additional	settled restaurant charge	payment
+additional	savings interest percentage	bank
+additional	funding a marriage	loan
+additional	fraudulent card use	debit
+additional	parking ticket	parking
+additional	eye checkup	visit
+additional	who can sign on my behalf	poa
+additional	administration of the deceased's property	probate
+additional	marital status certificate	marriage
+additional	country of taxation	taxres
+additional	funds that don't need repayment	gift
+additional	Solar Trade registration	incorporation
+additional	who has voting shares	share
+additional	proceeds after property disposal	sale
+additional	Lucy inheritance	beneficiary
+additional	monthly amount owed for the flat	rent
+additional	annual payroll taxes	p60
+additional	permission for disclosures	consent
+additional	annual cost of advice	fee
+additional	appetite for investment risk	risk
+additional	income from ordinary shares	dividend
+additional	warning about giving out passwords	fraud
+additional	business taxi fare	claim
+additional	new company registration application	incForm
+additional	airline itinerary	-
+additional	boat registration certificate	-
+additional	dental examination invoice	-
+additional	electric car rebate	-
+additional	car rental agreement	-
+additional	deed of divorce	-
+additional	unemployment benefits	-
+additional	past due tuition	-
+additional	pet health plan	-
+additional	doctoral degree	-
+additional	office furniture delivery	-
+additional	notarized translation	-
+additional	lease cancellation	-
+additional	cheque book reorder	-
+additional	disability benefit payment	-
+additional	credit report from a credit bureau	-
+additional	inheritance tax calculation	-
+additional	election results	-
+additional	earthquake insurance policy	-
+additional	company insolvency filing	-
+additional	international adoption papers	-
+additional	written complaint about service fees	-
+additional	artist royalty income	-
+additional	courier tracking number	-
+additional	warehouse inventory	-
+additional	resignation from employment	-
+additional	tax audit notification	-
+additional	charity fundraising campaign	-
+additional	application for permanent residency	-
+additional	embassy interview appointment	-
+review	proof of ID	travel driver card passport licence
+review	proof of identity	travel driver passport card licence
+review	identity evidence for Aster Oak	travel driver
+review	proof of address for Aster	council datebill colonbill driver
+review	address proof documents	council datebill colonbill utility electric water rent
+review	confirm residential address	council datebill colonbill electric rent water
+review	personal identification paperwork	travel driver passport card licence
+review	what shows the customer's legal name	travel driver card licence
+review	Aster Oak	travel driver council colonbill datebill
+review	proof of income	contract employer pay salary p60
+review	who employs Mira	contract
+review	how much is Mira paid	contract
+review	permanent job confirmation	contract employer
+review	proof of employment	contract employer pay
+review	income verification documents	contract employer pay salary p60
+review	who can deal with the estate without a will	executor
+review	court appointed administrator	executor probate
+review	intestate succession	executor
+review	guaranteed payments for life	annuity
+review	lifelong monthly income	annuity
+review	protection against house fires	policy
+review	cover for flood damage	policy
+review	registered keeper of the vehicle	registration
+review	vehicle ownership paperwork	registration
+review	college fees paid	tuition
+review	evidence of education expenses	tuition
+review	rent paid for June	rentreceipt
+review	government debt holdings	bond
+review	coupon income	bond
+review	declined loan application	rejected
+review	lunar mining exploration permit application	-
+review	aviation liability insurance policy	-
+review	merchant navy discharge records	-
+review	power of attorney revocation form	-
+review	reports of stolen identity documents	-
+review	evidence of charitable tax donations	-
+review	veterinary treatment costs	-
+review	a licence for fishing	-
+review	mortgage loan approval letter	-
+review	swimming pool maintenance invoices	-
+review	school bus route maps	-
+review	commercial aircraft ownership certificate	-
+review	driving lesson receipts	-
+review	credit card cashback rewards	-
+review	child custody court order	-

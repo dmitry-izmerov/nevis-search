@@ -36,11 +36,12 @@ class JdbcDocumentRepository implements DocumentRepository {
         List<Object[]> rows = new ArrayList<>();
         for (var part : parts) {
             rows.add(new Object[]{id, rows.size() + 1, part.source(),
-                    Arrays.toString(part.vector()), part.record(), part.hint()});
+                    Arrays.toString(part.vector()), part.record(), part.hint(),
+                    part.purposeVector() == null ? null : Arrays.toString(part.purposeVector())});
         }
         db.batchUpdate("""
-                INSERT INTO passages (document_id, seq, source_text, embedding, is_record, hint)
-                VALUES (?, ?, ?, ?::vector, ?, ?)
+                INSERT INTO passages (document_id, seq, source_text, embedding, is_record, hint, purpose_embedding)
+                VALUES (?, ?, ?, ?::vector, ?, ?, ?::vector)
                 """, rows);
         log.trace("Document batch inserted rows={} elapsedMs={}", rows.size(),
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));

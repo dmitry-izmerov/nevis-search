@@ -12,7 +12,7 @@ class RankingTest {
     private static final String STATEMENT = "Electricity statement";
 
     private SearchCandidate row(String id, String text, boolean record, String hint, double v) {
-        return new SearchCandidate(id, "c", "test", 1, text, record, hint, v, "pending", null);
+        return new SearchCandidate(id, "c", "test", 1, text, record, hint, v, -1, "pending", null);
     }
 
     @Test
@@ -43,6 +43,28 @@ class RankingTest {
         var c = row("c", "Annual earnings", true, "", .47);
         assertThat(ranking.rank(List.of(a, b, c))).extracting(m -> m.passage().id()).containsExactly("c");
         assertThat(ranking.rank(List.of(a, row("b", "Payroll", true, "", .42)))).hasSize(1);
+    }
+
+    @Test
+    void ranksRelatedIdentityPurposesAboveUnrelatedFinancialEvidence() {
+        var passport = new SearchCandidate("id", "c", "test", 1, "Passport", false,
+                "Proof of identity", .22, .808, "pending", null);
+        var licence = new SearchCandidate("lic", "c", "test", 1, "Driving licence", true,
+                "Proof of identity and address", .32, .691, "pending", null);
+        var other = new SearchCandidate("other", "c", "test", 1, "Salary statement", true,
+                "Proof of income", .23, .651, "pending", null);
+        var matches = new Ranking("proof of ID").rank(List.of(passport, licence, other));
+        assertThat(matches).extracting(Ranking.Match::passage).containsExactly(passport, licence);
+        assertThat(matches).extracting(Ranking.Match::method).containsOnly("purpose");
+        assertThat(new Ranking("proof of ID").rank(List.of(row("id", "Passport", true,
+                "Proof of identity", .22)))).isEmpty();
+    }
+
+    @Test
+    void addingOneWordDoesNotAdmitAWeakUnrelatedMatch() {
+        var unrelated = List.of(row("id", "Investment statement", true, "", .4));
+        assertThat(new Ranking("lunar mining exploration permit").rank(unrelated)).isEmpty();
+        assertThat(new Ranking("lunar mining exploration permit application").rank(unrelated)).isEmpty();
     }
 
     @Test

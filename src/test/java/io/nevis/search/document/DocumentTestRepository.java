@@ -26,8 +26,8 @@ class DocumentTestRepository {
                 """, attempts, client);
     }
 
-    void retryNow(String client) {
-        db.update("UPDATE documents SET next_attempt=now() WHERE client_id=? AND summary_status='pending'", client);
+    void legacyPreview(String client, String excerpt) {
+        db.update("UPDATE documents SET summary_status='ready', summary=? WHERE client_id=?", excerpt, client);
     }
 
     List<String> summaries(String client) {

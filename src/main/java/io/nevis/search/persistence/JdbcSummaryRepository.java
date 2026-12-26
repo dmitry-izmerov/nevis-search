@@ -46,31 +46,16 @@ class JdbcSummaryRepository implements SummaryRepository {
     }
 
     @Override
-    public void complete(Job job, String summary) {
+    public void complete(Job job, boolean fits) {
+        String status = fits ? READY : SummaryStatus.SKIPPED.getValue();
         int updated = db.update("""
-                UPDATE documents SET summary_status=?, summary=?
+                UPDATE documents SET summary_status=?, summary=CASE WHEN ? THEN content END
                 WHERE id=? AND attempts=? AND summary_status=?
-                """, READY, summary, job.id(), job.attempt(), PENDING);
+                """, status, fits, job.id(), job.attempt(), PENDING);
         if (updated == 0) {
-            log.warn("Stale summary ignored documentId={} attempt={}", job.id(), job.attempt());
+            log.warn("Stale preview ignored documentId={} attempt={}", job.id(), job.attempt());
         } else {
-            log.info("Summary saved documentId={} attempt={}", job.id(), job.attempt());
-        }
-    }
-
-    @Override
-    public void fail(Job job) {
-        String status = job.attempt() >= settings.attempts() ? FAILED : PENDING;
-        int updated = db.update("""
-                UPDATE documents SET summary_status=?, next_attempt=now() + ? * interval '1 millisecond'
-                WHERE id=? AND attempts=? AND summary_status=?
-                """, status, settings.retryDelay().toMillis(), job.id(), job.attempt(), PENDING);
-        if (updated == 0) {
-            log.debug("Stale summary failure ignored documentId={} attempt={}", job.id(), job.attempt());
-        } else if (FAILED.equals(status)) {
-            log.error("Summary attempts exhausted documentId={} attempts={}", job.id(), job.attempt());
-        } else {
-            log.debug("Summary retry scheduled documentId={} delay={}", job.id(), settings.retryDelay());
+            log.debug("Preview processed documentId={} status={}", job.id(), status);
         }
     }
 }

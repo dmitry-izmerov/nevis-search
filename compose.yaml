@@ -60,6 +60,8 @@ services:
       SEARCH_WORKERS: ${SEARCH_WORKERS:-2}
       SEARCH_QUEUE_CAPACITY: ${SEARCH_QUEUE_CAPACITY:-8}
       SUMMARY_POLL_MS: ${SUMMARY_POLL_MS:-1000}
+      QUERY_CACHE_SIZE: ${QUERY_CACHE_SIZE:-128}
+      QUERY_CACHE_TTL: ${QUERY_CACHE_TTL:-5m}
       JAVA_OPTS: "-Xmx768m -XX:ActiveProcessorCount=4"
     volumes:
       - models:/models:ro

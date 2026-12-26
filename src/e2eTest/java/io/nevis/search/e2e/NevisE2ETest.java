@@ -38,6 +38,7 @@ class NevisE2ETest {
     private static final String STATUS = "summary_status";
     private static final String SUMMARY = "summary";
     private static final String PENDING = "pending";
+    private static final String SKIPPED = "skipped";
     private static final String READY = "ready";
     private static final String MATCH = "matched_by";
     private static final String PASSAGE = "matched_passage";
@@ -157,11 +158,11 @@ class NevisE2ETest {
         assertThat(direct.path("passage").asInt()).isOne();
         assertThat(mixed).anySatisfy(hit -> assertThat(hit.get(CLIENT)).isEqualTo(client));
         assertThat(mixed).extracting(hit -> hit.path(TYPE).asText()).isSorted();
-        assertThat(awaitSummary(bill, BILL, 12)).isEqualTo(BILL);
+        assertThat(awaitPreview(bill, BILL, READY).path(SUMMARY).asText()).isEqualTo(BILL);
     }
 
     @Test
-    void indexesTheLastPassageAndSummarizesTheCorrectedAmount() throws Exception {
+    void indexesTheLastPassageAndWithholdsTheLongPreview() throws Exception {
         String text;
         try (var input = getClass().getResourceAsStream("/corrected.txt")) {
             assertThat(input).as("2,000-token statement fixture").isNotNull();
@@ -173,10 +174,19 @@ class NevisE2ETest {
         assertThat(hit.path("passage").asInt()).isGreaterThan(1);
         assertThat(hit.path(PASSAGE).asText()).contains(query);
         assertThat(hit.path(MATCH).asText()).isEqualTo(SOURCE);
-        var summary = awaitSummary(statement, query, 55);
-        assertThat(summary).contains("742 GBP").hasSizeLessThanOrEqualTo(500);
-        assertThat(summary.split("\\s+")).hasSizeLessThanOrEqualTo(60);
-        for (String excerpt : summary.split(" … ")) assertThat(text).contains(excerpt);
+        assertThat(hit.path(PASSAGE).asText()).contains("742 GBP");
+        assertThat(awaitPreview(statement, query, SKIPPED).has(SUMMARY)).isFalse();
+    }
+
+    @Test
+    void neverPublishesARevokedAuthorizationInIsolation() throws Exception {
+        String reference = "Case" + run.replace("-", "");
+        String opening = reference + " Morgan may transfer GBP 600. ";
+        String correction = "This authorization is revoked. No transfer is permitted. ";
+        var shortLetter = upload("Short correction", opening + correction);
+        assertThat(awaitPreview(shortLetter, reference, READY).path(SUMMARY).asText()).isEqualTo(opening + correction);
+        var longLetter = upload("Long correction", opening + correction + "Office filing note. ".repeat(24));
+        assertThat(awaitPreview(longLetter, reference, SKIPPED).has(SUMMARY)).isFalse();
     }
 
     @Test
@@ -214,11 +224,12 @@ class NevisE2ETest {
         return hit;
     }
 
-    private String awaitSummary(JsonNode document, String query, int polls) throws Exception {
+    private JsonNode awaitPreview(JsonNode document, String query, String expected) throws Exception {
+        int polls = 12;
         for (int attempt = 0; attempt < polls; attempt++) {
             var hit = documentHit(api.search(query), document);
             String status = hit.path(STATUS).asText();
-            if (READY.equals(status)) return hit.path(SUMMARY).asText();
+            if (expected.equals(status)) return hit;
             assertThat(status).as("Summary of %s", document.get(TITLE)).isEqualTo(PENDING);
             assertThat(hit.has(SUMMARY)).isFalse();
             Thread.sleep(Duration.ofSeconds(attempt < 3 ? 1 : 5));

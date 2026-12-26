@@ -6,11 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("nevis.summary")
 public record SummaryJobProperties(
         int attempts,
-        Duration lease,
-        Duration retryDelay) {
+        Duration lease) {
     public SummaryJobProperties {
-        if (attempts < 1 || lease == null || lease.toMillis() < 1
-                || retryDelay == null || retryDelay.isNegative()) {
+        if (attempts < 1 || lease == null || lease.toMillis() < 1) {
             throw new IllegalArgumentException("Invalid summary job settings");
         }
     }

@@ -10,8 +10,8 @@ The assignment specifies the three API operations and gives examples of relevant
 
 - **Workspace and data.** The demo assumes one trusted advisor workspace with synthetic data. Anyone with API access can search all records. Authentication and per-advisor access controls are outside the demo.
 - **Document input.** Callers supply extracted plain text in the JSON `content` field. Callers handle PDF parsing or OCR if needed. We expect English text and about 1,000 tokens per document. By default, content must fit both [upload limits](#limits-and-configuration) of 2,000 tokens and 8,192 UTF-8 bytes.
-- **Search scope.** Client searches cover names, email and description. Document searches use the content. Titles and social links are metadata. A mixed result lists clients first, then ranked documents with one original passage per document. The advisor decides whether a matching document provides sufficient evidence.
-- **Freshness.** Advisors should be able to search a document as soon as the upload returns `201`. Uploads therefore wait for indexing and any required enrichment. If required inference fails, the API returns `503` without saving the document. Optional summaries run after commit and can fail independently.
+- **Search scope.** Client searches cover names, email and description. Names are trimmed and repeated whitespace is collapsed on creation. Full names match in either order. Matching clients are sorted by ID. Document searches use the content. Titles and social links are metadata. Titles and descriptions share the request size limit. A mixed result lists clients first, then ranked documents with one original passage per document. The advisor decides whether a matching document provides sufficient evidence.
+- **Freshness.** Advisors should be able to search a document as soon as the upload returns `201`. Uploads therefore wait for indexing and any required enrichment. If required inference fails, the API returns `503` without saving the document. Optional verbatim previews run after commit and can fail independently.
 - **Workload and latency.** We expect more searches than uploads. The collection is small enough to scan every passage and return all matches in one response. The design target is an end-to-end P95 below one second for complete searches with a warm model on CPU. [Benchmarks](benchmarks/RESULTS.md) report partial responses separately. The 850 ms timeout covers only queueing and query embedding.
 - **Partial results.** If the query embedding is unavailable, advisors can still use client, literal and stored purpose matches. The API flags the response with `Search-Complete: false`, even when the result list is empty.
 - **Local operation.** Initial setup needs internet access to download dependencies and models. Both models then run locally on CPU without hosted AI services or API keys.
@@ -85,22 +85,29 @@ Search returns 200 with a typed array, including `[]` for no results. A single q
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Missing or invalid input, blank text or a query without words |
+| 400 | Missing or invalid input, blank text, or no letters or numbers in the query or document content |
 | 404 | Unknown client on upload |
+| 405 | Unsupported method. Check the Allow header. |
+| 406 | The requested response format is unavailable. The body may be empty. |
 | 413 | Body, content, token or passage limit exceeded |
-| 503 | Upload slot busy or required indexing failed. Retry after the indicated delay. |
+| 415 | Use application/json for POST requests. |
+| 503 | Upload slot busy or indexing failed. Wait at least the Retry-After interval and use bounded backoff if the next attempt also fails. |
+
+For a known client, content validation runs before admission to the indexing slot. Retry-After gives a minimum delay and does not predict when inference will finish. The HTTP server may reject malformed paths or oversized request lines before the API can return JSON.
 
 ## How it works
 
 1. **Contract first.** Gradle validates the assignment contract and generates Spring controllers, delegate interfaces and models under `build/generated/openapi` before compilation. The contract corrects the two request body keys, supplies response descriptions, and names the operations and schemas. Search keeps the original response array and types each item with `oneOf` and a required `type`. The string patterns avoid incompatible generated enum getters. Handwritten delegates validate input and call the services.
-2. **Prepare the index.** Split original text at paragraphs and headings, with overlapping 180-token windows for longer sections. Compute normalized Qwen3 Embedding 0.6B vectors locally using the final token. Two workers share a single CPU ONNX session. Compare openings with general record, request and heading descriptions. Brief labels may qualify even when the heading score is high. For a short issuer line, keep the next line as context. Select at most 12 diverse supporting openings. Qwen2.5 1.5B generates compact purposes from their headings at upload time. A valid no-purpose reply is allowed. No domain dictionary or query-to-document mapping is used.
-3. **Commit once.** Save the source, passage vectors, purposes and pending summary in a single transaction after inference. Only then publish nonempty hints to a 512-entry, 30-minute local cache keyed by client ID and exact compact input. Failed inference discards staged data. A failed database write rolls back the transaction. Existing documents stay searchable.
-4. **Read without generation.** Match clients by case-insensitive name, email or description substring. Compare normalized phrases, purpose terms and exact pgvector inner products for documents. Short records can use an average of two contextual embeddings. Inner product retains the magnitude of that average. Return the best passage per document, labelled `source`, `purpose` or `vector`. Results are sorted by score then document ID. The query embedding uses at most the first 256 tokens including instructions. Literal matching uses the whole query. Short queries with multiple significant terms can use a slightly lower similarity threshold when a source term overlaps or a single document leads by a clear margin. Two search workers accept eight more waiting requests. The embedding deadline includes time in the queue. Expired tasks are removed and overload produces an explicit partial response.
-5. **Summarize after commit.** A worker claims a pending row with an expiring lease. It preserves a document of up to 60 words and 500 Java characters as its own preview. Otherwise Qwen2.5 reads the full document and proposes salient sentences. The service uses the proposal to select an original sentence by word overlap and numeric evidence. When space permits, the last two sentences accompany the selection to retain closing conditions or corrections. An ellipsis indicates skipped context. The validator checks numbers, including ISO and English month dates and GBP notation. It publishes only source wording. For longer documents an unsupported selection fails the attempt. Truncated replies are discarded. Later searches report `summary_status` as `ready` with `summary` or `failed` after exhausted attempts. Extraction can still omit context. Always check the source before acting.
+2. **Prepare the index.** Split the original text at paragraphs and headings, with overlapping 180-token windows. Keep short headings with the following fields. A new heading after a long preamble can start another section. Two upload workers share the CPU ONNX session with search. Qwen3 Embedding 0.6B supplies passage vectors. A comparison with record, request and heading descriptions selects candidates. Standalone short labels can qualify too. Qwen2.5 1.5B generates compact purposes from at most 12 diverse openings. A valid no-purpose response is allowed.
+3. **Commit once.** Embed each nonempty purpose using the same query prompt as search. Store the source, passage and purpose vectors, purpose text and pending preview in one transaction. After commit, cache completed replies by client and exact compact input, including a valid no-purpose decision. If required inference fails, discard staged data. A failed database write rolls back the transaction.
+4. **Read without generation.** Match clients by case-insensitive substring. For documents, compare literal phrases, purpose terms and pgvector inner products. Semantic matches compare the query with both the passage and its inferred purpose. A purpose can match different wording if its similarity clears a minimum and is competitive with the strongest purpose. Questions use a lower similarity threshold. For longer phrases the threshold decreases gradually as the word count increases. These heuristics are fallible. There is no domain dictionary. Each document contributes its best source passage, labelled `source`, `purpose` or `vector`. Results are sorted by score then document ID.
+5. **Preview after commit.** A worker claims a pending row and copies the original content verbatim if it fits both limits of 60 words and 500 Java characters. Larger documents receive `summary_status: skipped` with no summary. Selecting sentences can lose a revocation or correction, so the worker never calls the LLM. A `ready` preview contains the entire document. A job that exhausts its leases becomes `failed`. The matched passage is always an excerpt of the source and can omit context.
 
-Existing indexes and saved summaries are preserved on upgrade. Re-ingest into a fresh database to measure the new enrichment and summary behavior. Ranking and queue changes apply to existing indexes immediately.
+Search embeds at most 256 tokens including instructions. Literal matching uses the whole query. A bounded local cache stores successful query vectors and query strings for up to five minutes by default. Set `QUERY_CACHE_SIZE=0` to disable reuse. Results are always recomputed against the current database. Two search workers accept eight waiting requests. The deadline includes queue time. Expired queued tasks are removed. A native call already in progress can finish after the response returns.
 
-The single generation slot gives uploads priority between calls. An in-progress summary can delay the next upload. A stalled worker can be reclaimed after three minutes. A generation outage during normal operation leaves existing search available. In a newly provisioned Compose stack, the initial model pull must succeed before the API starts.
+The V2 migration preserves stored documents. Search withholds old excerpts that differ from the source or exceed current preview limits. Existing passages retain their original vectors and have no separate purpose vector until re-ingested. Use a fresh database for benchmark comparisons. Uploads create new records even when repeated.
+
+An Ollama outage leaves existing searches and preview processing available. A newly provisioned Compose stack needs the initial model pull to succeed before the API starts.
 
 ## Limits and configuration
 
@@ -117,6 +124,8 @@ The default limits allow up to 2,000 Qwen3 tokens without special tokens and at 
 | `SUMMARY_POLL_MS` | 1000 | Delay between summary polls |
 | `HINT_CACHE_SIZE` | 512 | Maximum cached purposes per API instance |
 | `HINT_CACHE_TTL` | 30m | Expiry after writing a purpose |
+| `QUERY_CACHE_SIZE` | 128 | Maximum cached query embeddings per instance |
+| `QUERY_CACHE_TTL` | 5m | Query cache lifetime after insertion |
 | `SEARCH_WORKERS` | 2 | Concurrent query embeddings |
 | `SEARCH_QUEUE_CAPACITY` | 8 | Queued query embeddings |
 | `OLLAMA_MODEL` | qwen2.5:1.5b | Model tag used by the pull job and the API |
@@ -135,19 +144,19 @@ With the [Compose service](#run-locally) healthy on `127.0.0.1:8080` and JDK 25 
 ./gradlew e2eTest
 ```
 
-The [24-case JUnit suite](src/e2eTest/java/io/nevis/search/e2e/NevisE2ETest.java) sends HTTP requests to the running API. It uses the deployed PostgreSQL database, ONNX model, Ollama model and summary worker. It leaves the containers running. The tests exercise the deployed image, so local source changes only take effect after a rebuild.
+The [25-case JUnit suite](src/e2eTest/java/io/nevis/search/e2e/NevisE2ETest.java) sends HTTP requests to the running API. It uses the deployed PostgreSQL database, ONNX model, Ollama model and summary worker. It leaves the containers running. The tests exercise the deployed image, so local source changes only take effect after a rebuild.
 
-**Each successful run adds two synthetic clients and two documents.** Emails and document titles include a run-specific label starting with `e2e-`. There is no delete endpoint. Use a demo database with the default limits and models. The suite identifies its own records by the IDs returned by the API.
+**Each successful run adds two synthetic clients and four documents.** Emails and document titles include a run-specific label starting with `e2e-`. There is no delete endpoint. Use a demo database with the default limits and models. The suite identifies its own records by the IDs returned by the API.
 
 | Operation | Checks | Maximum requests per run |
 | --- | --- | ---: |
 | `POST /clients` | Required and optional fields, Unicode, invalid input, body size and media type | 8 |
-| `POST /clients/{id}/documents` | Short and 2,000-token uploads, source preservation, unknown owner, invalid fields, UTF-8 byte and token limits | 8 |
+| `POST /clients/{id}/documents` | Short and 2,000-token uploads, source preservation, unknown owner, invalid fields, UTF-8 byte and token limits | 10 |
 | `GET /search` | Client lookup, literal and indirect matches, mixed results, one hit per document, completion headers, empty results, invalid queries and summary polling | 80 |
 
-The tests search for **address proof** immediately after uploading **Utility bill**. They also check that the [long statement](benchmarks/corrected.txt) is searchable by its final passage and that the summary includes the corrected amount of 742 GBP. Summary polling is bounded and counts toward the search request limit. Allow a few minutes on CPU.
+The tests search for **address proof** immediately after uploading **Utility bill**. They also check that the [long statement](benchmarks/corrected.txt) is searchable by its final passage and that the final passage contains the corrected amount of 742 GBP. The service skips previews of long statements and preserves the full text of short revocation notices. Summary polling is bounded and counts toward the search request limit. Allow a few minutes on CPU.
 
-See the [recorded verification](benchmarks/RESULTS.md#live-end-to-end-verification). Gradle reports failures in the terminal and writes an HTML report to `build/reports/tests/e2eTest/index.html`. This task runs on every invocation and is separate from the default `test` task.
+See the [recorded verification](benchmarks/RESULTS.md). Gradle reports failures in the terminal and writes an HTML report to `build/reports/tests/e2eTest/index.html`. This task runs on every invocation and is separate from the default `test` task.
 
 ### Unit and integration tests
 
@@ -162,7 +171,7 @@ The first command validates and regenerates the API and runs the fast tests. The
 
 ### Larger benchmarks
 
-For live inference with both models, run these scripts with Python 3 against a **disposable** running stack. They create synthetic clients and documents. Start with an empty database for retrieval measurements. Run the summary check separately or let earlier pending jobs finish first.
+For live inference with both models, run these scripts with Python 3 against a **disposable** running stack. They create synthetic clients and documents. Start with an empty database for retrieval measurements. Add `--review` to the replay command for the 459-case comparison. Run the summary check separately or let earlier pending jobs finish first.
 
 ```sh
 python3 benchmarks/replay.py http://localhost:8080
