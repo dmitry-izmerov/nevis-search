@@ -4,6 +4,10 @@ Search client profiles and plain-text documents through one HTTP endpoint. After
 
 Java 25 · Spring Boot · Gradle Wrapper · PostgreSQL 17 with pgvector · ONNX Runtime · Ollama
 
+## Hosted demo
+
+The demo environment automatically shuts down after 30 minutes of inactivity. The first request may return HTTP 503 while the application starts. Please allow up to two minutes for startup and retry the request. Subsequent requests should respond normally.
+
 ## Assumptions
 
 The assignment specifies the three API operations and gives examples of relevant matches. The following choices cover details the brief leaves open.
